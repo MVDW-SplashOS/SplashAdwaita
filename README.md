@@ -51,7 +51,7 @@ from SCSS at build time, which needs `sassc` (meson falls back to the
     ninja -C _build
 
 In SplashOS it is the `splash_adwaita` package (BuildScripts) of the
-desktop-gnome edition, replacing upstream libadwaita 1.6.2; the bootloader
+desktop-splash edition, replacing upstream libadwaita 1.6.2; the bootloader
 edition keeps upstream 1.5.6. `.github/workflows/package.yml` publishes the
 source tarball SourceStream picks up.
 

@@ -77,7 +77,7 @@ jobs:
           files: ${{ steps.package.outputs.tarball }}
 
       # ---- auto deploy: repack + push to syspkg (same as BuildScripts) ----
-      # SourceStream fetches the release asset through the desktop-gnome
+      # SourceStream fetches the release asset through the desktop-splash
       # edition's upstream-sources.yml entry, repacks it with the BuildScripts
       # manifest/build script and SFTPs it to source-packages/ on the syspkg
       # origin. The edition config MUST list splash_adwaita at the same
@@ -98,13 +98,13 @@ jobs:
         # BuildScripts deploy workflow).
         run: pip install --require-hashes '--only-binary=:all:' -r SourceStream/requirements-lock.txt
 
-      - name: Point SourceStream at the desktop-gnome edition
+      - name: Point SourceStream at the desktop-splash edition
         working-directory: SourceStream
         run: |
           # The package must be listed in the edition SourceStream fetches
-          # (packageQueue looks the version up there); desktop-gnome carries
+          # (packageQueue looks the version up there); desktop-splash carries
           # splash_adwaita.
-          sed -i 's/^edition: "molecule"/edition: "desktop-gnome"/' config.yml
+          sed -i 's/^edition: "molecule"/edition: "desktop-splash"/' config.yml
           grep '^edition:' config.yml
 
       - name: Write SFTP private key
@@ -176,7 +176,7 @@ jobs:
       - name: Repack and push to syspkg
         working-directory: SourceStream
         run: |
-          # Fetches the just-published pre-release asset via the desktop-gnome
+          # Fetches the just-published pre-release asset via the desktop-splash
           # edition's upstream-sources.yml entry, repacks it with the
           # BuildScripts manifest/build script and SFTPs it to
           # source-packages/splash_adwaita/ on the syspkg origin.
