@@ -1,0 +1,368 @@
+// SplashOS: the desktop's own components, so its shell, login screen and
+// apps share one look instead of each carrying its CSS. GNOME 47 shapes in
+// the login screen's style: its navy ($splash-navy-*, the wallpaper
+// fallback gradient) and "glass" - translucent white fills with a hairline
+// white edge, fully rounded pills, 18px tiles, soft text shadows over the
+// wallpaper.
+//
+// Style classes (on any widget unless a node is named):
+//   .panel, .panel.translucent        the top bar
+//   button.panel-button,
+//   menubutton.panel-button           a flat pill in the panel
+//   workspace-indicator               AdwWorkspaceIndicator (dots + pill)
+//   .quick-settings                   quick settings popover content
+//   popover.quick-settings-popover    its popover (rounded, no padding)
+//   .slider-row                       icon/button + scale row
+//   feature-toggle                    AdwFeatureToggle
+//   .osd-level                        volume/brightness on-screen display
+//   entry.pill, searchentry.pill      a fully rounded translucent entry
+//   .dash, .dash-item,
+//   .dash-separator, .running-dot     the dash
+//   .app-grid, .app-tile              app grid tiles
+//   window.greeter ...                the login screen (splash-shell
+//                                     --greeter): clock, user tiles,
+//                                     password pill, power buttons
+// All of them assume a dark backdrop (the panel, the overview, the login
+// screen); they do not follow the light/dark style.
+
+$splash-panel-height: 32px;
+
+$splash-navy-top: #1b2a49;
+$splash-navy-mid: #0d1424;
+$splash-navy-bottom: #05070d;
+
+// glass, on a dark backdrop
+$splash-glass-fill: transparentize(white, 0.82);
+$splash-glass-fill-hover: transparentize(white, 0.70);
+$splash-glass-edge: transparentize(white, 0.78);
+$splash-glass-hover: transparentize(white, 0.90); // flat items
+$splash-text-shadow: 0 1px 8px transparentize(black, 0.5);
+
+%splash-glass-pill {
+  border-radius: 999px;
+  background-color: $splash-glass-fill;
+  border: 1px solid $splash-glass-edge;
+  color: white;
+  box-shadow: none;
+}
+
+// ---- panel --------------------------------------------------------------
+
+.panel {
+  background-color: $splash-navy-bottom;
+  color: white;
+  min-height: $splash-panel-height;
+  padding: 0 4px;
+  font-weight: 700;
+  font-size: 11pt;
+  transition: background-color 250ms ease;
+
+  &.translucent { background-color: transparent; }
+}
+
+// One flat hover pill per item. Menu buttons are styled on their inner
+// button only (styling the menubutton as well gives a button in a button).
+button.panel-button,
+menubutton.panel-button > button {
+  background: none;
+  color: white;
+  border-radius: 999px;
+  min-height: 24px;
+  padding: 0 12px;
+  margin: 4px 2px;
+  box-shadow: none;
+  border: none;
+  outline: none;
+
+  &:hover,
+  &:checked,
+  &.checked { background-color: transparentize(white, 0.83); }
+}
+
+menubutton.panel-button {
+  padding: 0;
+  margin: 0;
+  background: none;
+}
+
+// ---- workspace indicator --------------------------------------------------
+
+workspace-indicator {
+  padding: 0 2px;
+
+  > dot {
+    min-width: 7px;
+    min-height: 7px;
+    border-radius: 999px;
+    background-color: transparentize(white, 0.5);
+    transition: min-width 250ms ease, background-color 250ms ease;
+
+    &.active {
+      min-width: 34px;
+      background-color: white;
+    }
+  }
+}
+
+// ---- quick settings ---------------------------------------------------------
+
+popover.quick-settings-popover > contents {
+  padding: 0;
+  border-radius: 24px;
+  background-color: $splash-navy-top;
+  color: white;
+  box-shadow: 0 0 0 1px transparentize(white, 0.88),
+              0 6px 20px transparentize($splash-navy-bottom, 0.45);
+}
+
+.quick-settings {
+  padding: 14px;
+  min-width: 340px;
+
+  button.circular { min-width: 40px; min-height: 40px; }
+}
+
+.slider-row {
+  min-height: 40px;
+
+  > image { min-width: 40px; }
+
+  scale {
+    padding: 0 4px;
+
+    trough { min-height: 6px; border-radius: 999px; }
+    highlight { border-radius: 999px; }
+    slider { min-width: 20px; min-height: 20px; }
+  }
+}
+
+feature-toggle {
+  border-radius: 999px;
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+
+  > box > button {
+    background: none;
+    box-shadow: none;
+    min-height: 48px;
+
+    &:hover { background-color: color-mix(in srgb, currentColor 7%, transparent); }
+
+    &.main {
+      border-radius: 999px;
+      padding: 0 16px;
+
+      label.title { font-weight: 700; }
+      label.subtitle { font-size: 9pt; opacity: 0.85; }
+    }
+
+    &.menu {
+      border-radius: 0 999px 999px 0;
+      padding: 0 14px;
+    }
+  }
+
+  &.has-menu > box > button.main {
+    border-radius: 999px 0 0 999px;
+    padding: 0 6px 0 16px;
+  }
+
+  &.active {
+    background-color: var(--accent-bg-color);
+    color: var(--accent-fg-color);
+  }
+}
+
+// ---- on-screen display ---------------------------------------------------------
+
+.osd-level {
+  margin: 8px;
+  padding: 14px 22px;
+  min-width: 250px;
+  border-radius: 999px;
+  background-color: transparentize($splash-navy-mid, 0.1);
+  border: 1px solid transparentize(white, 0.86);
+  color: white;
+  box-shadow: 0 2px 10px transparentize(black, 0.65);
+
+  levelbar {
+    trough { min-height: 6px; border-radius: 999px; background-color: transparentize(white, 0.8); }
+    block.filled { border-radius: 999px; background-color: white; }
+    &:disabled block.filled { background-color: transparent; }
+  }
+}
+
+// ---- pill entry -------------------------------------------------------------------
+
+// the login screen's password pill; also the overview search
+entry.pill,
+searchentry.pill {
+  @extend %splash-glass-pill;
+  min-height: 34px;
+  padding: 0 14px;
+  outline: none;
+
+  &:focus-within { background-color: transparentize(white, 0.78); }
+
+  > text { color: white; }
+  > text > placeholder,
+  > image { color: transparentize(white, 0.35); }
+}
+
+// ---- dash and app grid ---------------------------------------------------------------
+
+.dash {
+  padding: 10px 10px 8px 10px;
+  border-radius: 26px;
+  background-color: transparentize($splash-navy-top, 0.2);
+  border: 1px solid transparentize(white, 0.88);
+}
+
+.dash-item {
+  min-width: 64px;
+  min-height: 64px;
+  padding: 4px;
+  border-radius: 18px;
+  background: none;
+  color: white;
+  box-shadow: none;
+
+  &:hover { background-color: $splash-glass-hover; }
+}
+
+.dash-separator {
+  margin: 12px 6px;
+  min-width: 1px;
+  background-color: transparentize(white, 0.75);
+}
+
+.running-dot {
+  min-width: 5px;
+  min-height: 5px;
+  border-radius: 999px;
+  background-color: white;
+}
+
+.app-grid { padding: 12px 48px; }
+
+.app-tile {
+  padding: 14px 10px;
+  border-radius: 18px;
+  background: none;
+  color: white;
+  font-size: 11pt;
+  font-weight: 600;
+  text-shadow: $splash-text-shadow;
+
+  &:hover { background-color: $splash-glass-hover; }
+}
+
+// ---- login screen ---------------------------------------------------------------------
+
+window.greeter {
+  background-color: black;
+
+  .wallpaper-fallback {
+    background-image: linear-gradient(160deg, $splash-navy-top 0%, $splash-navy-mid 55%,
+                                      $splash-navy-bottom 100%);
+  }
+
+  .scrim {
+    background-image: linear-gradient(to bottom,
+        transparentize(black, 0.70) 0%, transparentize(black, 1) 28%,
+        transparentize(black, 1) 55%, transparentize(black, 0.55) 100%);
+  }
+
+  .clock-date, .clock-time {
+    color: transparentize(white, 0.08);
+    text-shadow: 0 1px 12px transparentize(black, 0.65);
+  }
+  .clock-date { font-size: 20pt; font-weight: 600; }
+  .clock-time { font-size: 82pt; font-weight: 700; letter-spacing: -2px; }
+
+  .user-name {
+    font-size: 15pt;
+    font-weight: 600;
+    color: white;
+    text-shadow: $splash-text-shadow;
+  }
+
+  .user-tile {
+    padding: 8px 14px;
+    border-radius: 18px;
+    background: none;
+    box-shadow: none;
+
+    &:hover { background-color: $splash-glass-hover; }
+
+    avatar { box-shadow: 0 4px 18px transparentize(black, 0.65); }
+  }
+
+  // the password pill is a box holding an entry and the go button
+  box.pill {
+    @extend %splash-glass-pill;
+    min-height: 34px;
+    padding: 0 4px 0 14px;
+
+    entry, text {
+      background: none;
+      border: none;
+      box-shadow: none;
+      outline: none;
+      color: white;
+      min-height: 32px;
+    }
+
+    text > placeholder { color: transparentize(white, 0.35); }
+  }
+
+  button.pill-button,
+  button.back-button {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border-radius: 999px;
+    color: white;
+    box-shadow: none;
+  }
+  button.pill-button {
+    background-color: transparentize(white, 0.75);
+    &:hover { background-color: transparentize(white, 0.62); }
+  }
+  button.back-button {
+    background-color: transparentize(white, 0.85);
+    &:hover { background-color: transparentize(white, 0.75); }
+  }
+
+  .login-hint {
+    color: transparentize(white, 0.15);
+    font-size: 10.5pt;
+    text-shadow: 0 1px 6px transparentize(black, 0.5);
+    min-height: 1.5em;
+  }
+
+  button.power-button {
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 999px;
+    padding: 0;
+    background-color: transparentize(white, 0.84);
+    color: white;
+    box-shadow: none;
+
+    &:hover { background-color: $splash-glass-fill-hover; }
+  }
+
+  .power-label {
+    color: transparentize(white, 0.15);
+    font-size: 9.5pt;
+    text-shadow: 0 1px 6px transparentize(black, 0.5);
+  }
+
+  .credit {
+    color: transparentize(white, 0.45);
+    font-size: 8.5pt;
+    text-shadow: 0 1px 4px transparentize(black, 0.4);
+  }
+
+  .curtain { background-color: black; }
+}
