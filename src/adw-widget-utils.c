@@ -642,3 +642,42 @@ adw_decoration_layout_prefers_start (const char *layout)
 
   return counts[0] > counts[1];
 }
+
+/* SplashOS: frosted glass windows.
+ *
+ * A window holding a split view gets the .frosted style class while the
+ * split view is in it: its own background turns transparent, the content
+ * pane paints the window background instead and the sidebar a translucent
+ * one, so the desktop - blurred by the compositor (Wayfire's blur plugin)
+ * - shows through the sidebar, like macOS. A count on the window keeps
+ * the class while any split view is left. */
+#define FROSTED_COUNT "adw-splash-frosted-count"
+
+void
+adw_widget_frosted_root (GtkWidget *widget)
+{
+  GtkRoot *root = gtk_widget_get_root (widget);
+  int count;
+
+  if (!GTK_IS_WINDOW (root))
+    return;
+
+  count = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (root), FROSTED_COUNT));
+  g_object_set_data (G_OBJECT (root), FROSTED_COUNT, GINT_TO_POINTER (count + 1));
+  gtk_widget_add_css_class (GTK_WIDGET (root), "frosted");
+}
+
+void
+adw_widget_frosted_unroot (GtkWidget *widget)
+{
+  GtkRoot *root = gtk_widget_get_root (widget);
+  int count;
+
+  if (!GTK_IS_WINDOW (root))
+    return;
+
+  count = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (root), FROSTED_COUNT)) - 1;
+  g_object_set_data (G_OBJECT (root), FROSTED_COUNT, GINT_TO_POINTER (MAX (count, 0)));
+  if (count <= 0)
+    gtk_widget_remove_css_class (GTK_WIDGET (root), "frosted");
+}

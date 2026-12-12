@@ -67,4 +67,8 @@ GtkWidget *adw_widget_get_ancestor (GtkWidget *widget,
 
 gboolean adw_decoration_layout_prefers_start (const char *layout);
 
+/* SplashOS: frosted windows (see adw-widget-utils.c) */
+void adw_widget_frosted_root   (GtkWidget *widget);
+void adw_widget_frosted_unroot (GtkWidget *widget);
+
 G_END_DECLS

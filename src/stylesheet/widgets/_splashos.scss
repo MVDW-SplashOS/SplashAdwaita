@@ -1,29 +1,45 @@
 // SplashOS: the desktop's own components, so its shell, login screen and
-// apps share one look instead of each carrying its CSS. GNOME 47 shapes in
-// the login screen's style: its navy ($splash-navy-*, the wallpaper
-// fallback gradient) and "glass" - translucent white fills with a hairline
-// white edge, fully rounded pills, 18px tiles, soft text shadows over the
-// wallpaper.
+// apps share one look instead of each carrying its CSS. GNOME 47's layout
+// and sizes (gnome-shell 47 theme: 32px panel, 26px panel pills, 8px
+// workspace dots, the 24em search entry, the dash's 12px padding and 28px
+// radius, 96px app grid icons) in an Apple-like frosted glass material:
+//
+//   - glass: a translucent tint (navy for surfaces over windows, white for
+//     items on the overview's blurred backdrop), a hairline light edge and
+//     a 1px inner highlight along the top. Surfaces over the desktop are
+//     blurred by the compositor (Wayfire's blur plugin, wayfire.ini
+//     [blur]): their tint stays at >= 50% opacity, the patched blur only
+//     frosts pixels that opaque (window shadows stay crisp).
+//   - the overview's backdrop is the blurred wallpaper (splash-shell renders
+//     it, the splash-overview plugin draws it), like GNOME with "Blur my
+//     Shell".
+//   - apps: a window holding a split view gets .frosted (adw-widget-utils.c)
+//     and lets the blurred desktop show through its sidebar.
 //
 // Style classes (on any widget unless a node is named):
-//   .panel, .panel.translucent        the top bar
+//   .panel, .panel.translucent        the top bar (desktop / overview)
 //   button.panel-button,
 //   menubutton.panel-button           a flat pill in the panel
 //   workspace-indicator               AdwWorkspaceIndicator (dots + pill)
+//   popover.glass                     a frosted popover (panel menus)
 //   .quick-settings                   quick settings popover content
 //   popover.quick-settings-popover    its popover (rounded, no padding)
 //   .slider-row                       icon/button + scale row
 //   feature-toggle                    AdwFeatureToggle
 //   .osd-level                        volume/brightness on-screen display
-//   entry.pill, searchentry.pill      a fully rounded translucent entry
+//   entry.pill, searchentry.pill      a fully rounded glass entry
 //   .dash, .dash-item,
 //   .dash-separator, .running-dot     the dash
 //   .app-grid, .app-tile              app grid tiles
+//   popover.dash-menu                 the dash / app grid icon menu
+//   .calendar-date                    the date above the panel calendar
+//   .overview-glass                   the app grid / search backdrop tint
+//   window.frosted                    an app window with a glass sidebar
 //   window.greeter ...                the login screen (splash-shell
 //                                     --greeter): clock, user tiles,
 //                                     password pill, power buttons
-// All of them assume a dark backdrop (the panel, the overview, the login
-// screen); they do not follow the light/dark style.
+// The shell parts assume a dark backdrop (the panel, the overview, the
+// login screen); they do not follow the light/dark style.
 
 $splash-panel-height: 32px;
 
@@ -31,52 +47,78 @@ $splash-navy-top: #1b2a49;
 $splash-navy-mid: #0d1424;
 $splash-navy-bottom: #05070d;
 
-// glass, on a dark backdrop
-$splash-glass-fill: transparentize(white, 0.82);
-$splash-glass-fill-hover: transparentize(white, 0.70);
-$splash-glass-edge: transparentize(white, 0.78);
-$splash-glass-hover: transparentize(white, 0.90); // flat items
+// glass on the blurred backdrop (overview, login screen): white tints
+$splash-glass-fill: transparentize(white, 0.86);
+$splash-glass-fill-hover: transparentize(white, 0.78);
+$splash-glass-edge: transparentize(white, 0.82);
+$splash-glass-hover: transparentize(white, 0.88); // flat items
 $splash-text-shadow: 0 1px 8px transparentize(black, 0.5);
+
+// glass over windows and the desktop (compositor blur behind): navy tints,
+// >= 50% opaque or the blur leaves them out
+$splash-glass-bar: transparentize(#0a1020, 0.45);
+$splash-glass-surface: transparentize(#16213a, 0.30);
+$splash-glass-highlight: inset 0 1px transparentize(white, 0.90);
+$splash-glass-shadow: 0 10px 34px transparentize(black, 0.62),
+                      0 1px 4px transparentize(black, 0.75);
 
 %splash-glass-pill {
   border-radius: 999px;
   background-color: $splash-glass-fill;
   border: 1px solid $splash-glass-edge;
   color: white;
-  box-shadow: none;
+  box-shadow: $splash-glass-highlight;
+}
+
+%splash-glass-surface {
+  background-color: $splash-glass-surface;
+  color: white;
+  border: 1px solid transparentize(white, 0.86);
+  box-shadow: $splash-glass-highlight, $splash-glass-shadow;
 }
 
 // ---- panel --------------------------------------------------------------
 
+// GNOME: #panel { height: 2.2em; font-weight: bold } - black there, a
+// frosted strip here; transparent over the overview
 .panel {
-  background-color: $splash-navy-bottom;
+  background-color: $splash-glass-bar;
+  box-shadow: inset 0 -1px transparentize(white, 0.94);
   color: white;
   min-height: $splash-panel-height;
-  padding: 0 4px;
+  padding: 0;
   font-weight: 700;
   font-size: 11pt;
-  transition: background-color 250ms ease;
+  font-feature-settings: "tnum";
+  transition: background-color 250ms ease, box-shadow 250ms ease;
 
-  &.translucent { background-color: transparent; }
+  &.translucent {
+    background-color: transparent;
+    box-shadow: none;
+  }
 }
 
-// One flat hover pill per item. Menu buttons are styled on their inner
-// button only (styling the menubutton as well gives a button in a button).
+// One flat hover pill per item: GNOME's panel_button - a 3px transparent
+// border around a 26px pill, 12px horizontal padding. Menu buttons are
+// styled on their inner button only (styling the menubutton as well gives a
+// button in a button).
 button.panel-button,
 menubutton.panel-button > button {
   background: none;
   color: white;
   border-radius: 999px;
-  min-height: 24px;
+  min-height: 26px;
   padding: 0 12px;
-  margin: 4px 2px;
+  margin: 3px;
   box-shadow: none;
   border: none;
   outline: none;
+  transition: background-color 150ms ease;
 
-  &:hover,
+  &:hover { background-color: transparentize(white, 0.83); }
+  &:active,
   &:checked,
-  &.checked { background-color: transparentize(white, 0.83); }
+  &.checked { background-color: transparentize(white, 0.75); }
 }
 
 menubutton.panel-button {
@@ -87,39 +129,84 @@ menubutton.panel-button {
 
 // ---- workspace indicator --------------------------------------------------
 
+// GNOME 47 (panel.js WorkspaceDot): 8px dots 5px apart, the inactive ones
+// at 75% size and half opacity, the active one 3.625x as wide
 workspace-indicator {
-  padding: 0 2px;
+  padding: 0 3px;
 
   > dot {
-    min-width: 7px;
-    min-height: 7px;
+    min-width: 6px;
+    min-height: 6px;
+    margin: 1px;
     border-radius: 999px;
     background-color: transparentize(white, 0.5);
-    transition: min-width 250ms ease, background-color 250ms ease;
+    transition: min-width 250ms ease, min-height 250ms ease,
+                margin 250ms ease, background-color 250ms ease;
 
     &.active {
-      min-width: 34px;
+      min-width: 29px;
+      min-height: 8px;
+      margin: 0;
       background-color: white;
     }
   }
 }
 
-// ---- quick settings ---------------------------------------------------------
+// ---- panel menus (calendar, quick settings) -----------------------------------
 
+popover.glass > contents,
 popover.quick-settings-popover > contents {
-  padding: 0;
+  @extend %splash-glass-surface;
   border-radius: 24px;
-  background-color: $splash-navy-top;
+}
+
+popover.glass > arrow,
+popover.quick-settings-popover > arrow {
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+popover.glass > contents { padding: 12px; }
+popover.quick-settings-popover > contents { padding: 0; }
+
+popover.glass calendar {
+  background: none;
+  border: none;
   color: white;
-  box-shadow: 0 0 0 1px transparentize(white, 0.88),
-              0 6px 20px transparentize($splash-navy-bottom, 0.45);
+
+  > header { border: none; background: none; }
+  > grid > label.day-name { color: transparentize(white, 0.4); }
+  > grid > label.day-number { border-radius: 999px; }
+  > grid > label.day-number:hover { background-color: $splash-glass-hover; }
+  > grid > label.day-number.other-month { color: transparentize(white, 0.65); }
+  > grid > label.today {
+    background-color: var(--accent-bg-color);
+    color: var(--accent-fg-color);
+    box-shadow: none;
+  }
+}
+
+.calendar-date {
+  font-size: 11pt;
+  font-weight: 700;
+  color: transparentize(white, 0.15);
+  margin: 2px 6px 6px 6px;
 }
 
 .quick-settings {
   padding: 14px;
   min-width: 340px;
 
-  button.circular { min-width: 40px; min-height: 40px; }
+  button.circular {
+    min-width: 40px;
+    min-height: 40px;
+    background-color: transparentize(white, 0.88);
+    color: white;
+    box-shadow: none;
+
+    &:hover { background-color: transparentize(white, 0.80); }
+  }
 }
 
 .slider-row {
@@ -130,7 +217,7 @@ popover.quick-settings-popover > contents {
   scale {
     padding: 0 4px;
 
-    trough { min-height: 6px; border-radius: 999px; }
+    trough { min-height: 6px; border-radius: 999px; background-color: transparentize(white, 0.82); }
     highlight { border-radius: 999px; }
     slider { min-width: 20px; min-height: 20px; }
   }
@@ -138,7 +225,7 @@ popover.quick-settings-popover > contents {
 
 feature-toggle {
   border-radius: 999px;
-  background-color: color-mix(in srgb, currentColor 10%, transparent);
+  background-color: transparentize(white, 0.88);
 
   > box > button {
     background: none;
@@ -175,14 +262,11 @@ feature-toggle {
 // ---- on-screen display ---------------------------------------------------------
 
 .osd-level {
+  @extend %splash-glass-surface;
   margin: 8px;
   padding: 14px 22px;
   min-width: 250px;
   border-radius: 999px;
-  background-color: transparentize($splash-navy-mid, 0.1);
-  border: 1px solid transparentize(white, 0.86);
-  color: white;
-  box-shadow: 0 2px 10px transparentize(black, 0.65);
 
   levelbar {
     trough { min-height: 6px; border-radius: 999px; background-color: transparentize(white, 0.8); }
@@ -193,15 +277,21 @@ feature-toggle {
 
 // ---- pill entry -------------------------------------------------------------------
 
-// the login screen's password pill; also the overview search
+// the login screen's password pill; also the overview search (GNOME: a
+// 24em pill, 9px padding: 36px tall)
 entry.pill,
 searchentry.pill {
   @extend %splash-glass-pill;
   min-height: 34px;
-  padding: 0 14px;
+  padding: 0 12px;
   outline: none;
+  transition: background-color 150ms ease, border-color 150ms ease;
 
-  &:focus-within { background-color: transparentize(white, 0.78); }
+  &:hover { background-color: transparentize(white, 0.82); }
+  &:focus-within {
+    background-color: transparentize(white, 0.80);
+    border-color: transparentize(white, 0.70);
+  }
 
   > text { color: white; }
   > text > placeholder,
@@ -210,50 +300,111 @@ searchentry.pill {
 
 // ---- dash and app grid ---------------------------------------------------------------
 
+// GNOME 47 #dash: .dash-background padding 12px (10px at the sides: the
+// items add 2px), radius 28px; items 64px icons in a 6px padded, 16px
+// rounded tile
 .dash {
-  padding: 10px 10px 8px 10px;
-  border-radius: 26px;
-  background-color: transparentize($splash-navy-top, 0.2);
-  border: 1px solid transparentize(white, 0.88);
+  @extend %splash-glass-pill;
+  padding: 12px 10px;
+  border-radius: 28px;
+  box-shadow: $splash-glass-highlight, 0 8px 28px transparentize(black, 0.75);
 }
 
 .dash-item {
-  min-width: 64px;
-  min-height: 64px;
-  padding: 4px;
-  border-radius: 18px;
+  padding: 6px;
+  margin: 0 2px;
+  border-radius: 16px;
   background: none;
   color: white;
   box-shadow: none;
+  border: none;
+  transition: background-color 100ms ease;
 
   &:hover { background-color: $splash-glass-hover; }
+  &:active, &:checked { background-color: $splash-glass-fill-hover; }
 }
 
 .dash-separator {
-  margin: 12px 6px;
+  margin: 6px 4px;
   min-width: 1px;
   background-color: transparentize(white, 0.75);
 }
 
+// GNOME: a 5px dot 6px from the dash edge
 .running-dot {
   min-width: 5px;
   min-height: 5px;
+  margin-bottom: -6px;
   border-radius: 999px;
   background-color: white;
 }
 
-.app-grid { padding: 12px 48px; }
+popover.dash-menu > contents { @extend %splash-glass-surface; border-radius: 16px; padding: 6px; }
+popover.dash-menu > arrow { background: none; border: none; box-shadow: none; }
+popover.dash-menu modelbutton {
+  border-radius: 10px;
+  padding: 6px 12px;
+  color: white;
+  &:hover { background-color: $splash-glass-hover; }
+}
+popover.dash-menu separator { background-color: transparentize(white, 0.85); margin: 4px 6px; }
+
+// GNOME: .icon-grid spacing 12px, .overview-tile padding 12px, radius 24px
+.app-grid { padding: 24px 18px; }
 
 .app-tile {
-  padding: 14px 10px;
-  border-radius: 18px;
+  padding: 12px;
+  border-radius: 24px;
   background: none;
   color: white;
   font-size: 11pt;
-  font-weight: 600;
+  font-weight: 400;
   text-shadow: $splash-text-shadow;
+  transition: background-color 100ms ease;
 
   &:hover { background-color: $splash-glass-hover; }
+  &:active { background-color: $splash-glass-fill-hover; }
+  &:focus-visible { outline: 2px solid transparentize(white, 0.5); outline-offset: -2px; }
+}
+
+// the app grid / search tint over the blurred backdrop
+.overview-glass { background-color: transparentize($splash-navy-mid, 0.55); }
+
+// ---- frosted app windows ------------------------------------------------------
+
+// A window with a split view (adw-widget-utils.c adds .frosted): the
+// window itself is see-through, the content pane paints its background,
+// the sidebar a translucent one over the compositor's blur.
+window.frosted {
+  &.background, &.background:backdrop { background-color: transparent; }
+
+  .content-pane {
+    background-color: var(--window-bg-color);
+    color: var(--window-fg-color);
+  }
+
+  .sidebar-pane {
+    background-color: color-mix(in srgb, var(--sidebar-bg-color) 72%, transparent);
+
+    &:backdrop { background-color: color-mix(in srgb, var(--sidebar-backdrop-color) 78%, transparent); }
+
+    // lists and boxed views in the sidebar share its glass
+    .navigation-sidebar,
+    scrolledwindow > viewport,
+    list.navigation-sidebar { background-color: transparent; }
+  }
+
+  // middle panes of three-pane layouts stay solid
+  .sidebar-pane .content-pane,
+  .content-pane .sidebar-pane {
+    background-color: var(--secondary-sidebar-bg-color);
+  }
+}
+
+// menus and popovers in apps: frosted too (blurred behind by Wayfire)
+popover.menu > contents,
+popover > contents.glassy {
+  background-color: color-mix(in srgb, var(--popover-bg-color) 84%, transparent);
 }
 
 // ---- login screen ---------------------------------------------------------------------

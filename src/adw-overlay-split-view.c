@@ -858,6 +858,22 @@ adw_overlay_split_view_dispose (GObject *object)
 }
 
 static void
+adw_overlay_split_view_root (GtkWidget *widget)
+{
+  GTK_WIDGET_CLASS (adw_overlay_split_view_parent_class)->root (widget);
+
+  adw_widget_frosted_root (widget);
+}
+
+static void
+adw_overlay_split_view_unroot (GtkWidget *widget)
+{
+  adw_widget_frosted_unroot (widget);
+
+  GTK_WIDGET_CLASS (adw_overlay_split_view_parent_class)->unroot (widget);
+}
+
+static void
 adw_overlay_split_view_class_init (AdwOverlaySplitViewClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
@@ -870,6 +886,8 @@ adw_overlay_split_view_class_init (AdwOverlaySplitViewClass *klass)
   widget_class->snapshot = adw_overlay_split_view_snapshot;
   widget_class->direction_changed = adw_overlay_split_view_direction_changed;
   widget_class->compute_expand = adw_widget_compute_expand;
+  widget_class->root = adw_overlay_split_view_root;
+  widget_class->unroot = adw_overlay_split_view_unroot;
 
   /**
    * AdwOverlaySplitView:content:

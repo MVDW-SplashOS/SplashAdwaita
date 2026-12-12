@@ -9,19 +9,37 @@ unchanged.
 
 ## What SplashOS adds
 
-**Stylesheet** (`src/stylesheet/widgets/_splashos.scss`), style classes in
-GNOME 47 shapes, meant for dark backdrops:
+**Stylesheet** (`src/stylesheet/widgets/_splashos.scss`): GNOME 47's shell
+sizes in an Apple-like frosted glass material - translucent tints with a
+hairline light edge and a 1px top highlight. Surfaces over the desktop and
+windows are blurred by the compositor (Wayfire's `blur` plugin, configured
+in SplashShell's `data/wayfire.ini`; Wayfire is patched to blur only behind
+pixels at least half opaque, so these tints stay >= 50% opaque and window
+shadows get no blur halo). Style classes, meant for dark backdrops:
 
 | Class / node | For |
 |--------------|-----|
-| `.panel`, `.panel.translucent` | the top bar (black; transparent over the overview) |
-| `button.panel-button`, `menubutton.panel-button` | flat pill buttons in the panel |
+| `.panel`, `.panel.translucent` | the top bar (frosted; transparent over the overview) |
+| `button.panel-button`, `menubutton.panel-button` | GNOME's 26px pill buttons in the 32px panel |
+| `workspace-indicator` | the Activities dots (GNOME: 8px, inactive at 75%) |
+| `popover.glass`, `.calendar-date` | frosted panel menus (the calendar) |
 | `.quick-settings`, `popover.quick-settings-popover` | the quick settings menu |
 | `.slider-row` | icon + slider rows (volume, brightness) |
 | `.osd-level` | the volume / brightness on-screen display |
-| `entry.pill`, `searchentry.pill` | fully rounded translucent entries |
-| `.dash`, `.dash-item`, `.dash-separator`, `.running-dot` | the dash |
-| `.app-grid`, `.app-tile` | the app grid |
+| `entry.pill`, `searchentry.pill` | fully rounded glass entries |
+| `.dash`, `.dash-item`, `.dash-separator`, `.running-dot` | the dash (GNOME: 12px padding, 28px radius, 64px icons) |
+| `popover.dash-menu` | the dash / app grid icon menu |
+| `.app-grid`, `.app-tile`, `.overview-glass` | the app grid (96px icons, 24px tiles) and its tint |
+| `window.frosted` | an app window with a glass sidebar (below) |
+
+**Frosted app windows**: `AdwNavigationSplitView` and `AdwOverlaySplitView`
+put `.frosted` on their window while they are in it (counted, so several
+split views share it; `adw-widget-utils.c`). Such a window paints no
+background of its own: the content pane paints the window background, the
+sidebar a translucent one, so the blurred desktop shows through the
+sidebar like on macOS. A collapsed overlay sidebar stays opaque (it lies
+over the content). Flatpak apps use the runtime's libadwaita and keep the
+stock look.
 
 **Widgets** (C, exported like every `adw_*` symbol, with GObject
 introspection):
@@ -35,7 +53,8 @@ introspection):
   the workspaces as dots, the current one as a pill (`n-workspaces`,
   `current`).
 
-Tests: `tests/test-feature-toggle.c`, `tests/test-workspace-indicator.c`
+Tests: `tests/test-feature-toggle.c`, `tests/test-workspace-indicator.c`,
+the frosted class in `tests/test-navigation-split-view.c`
 (`meson test -C _build`; with a GTK 3-era `~/.config/gtk-4.0/settings.ini`
 set `XDG_CONFIG_HOME` to an empty directory, warnings are fatal there).
 
@@ -58,7 +77,10 @@ source tarball SourceStream picks up.
 To move to a newer libadwaita: extract the new release over this tree, keep
 the files above (and their lines in `src/meson.build`, `src/adwaita.h`,
 `src/stylesheet/meson.build`, `src/stylesheet/_widgets.scss`,
-`tests/meson.build`), delete the release's prebuilt `src/stylesheet/*.css`
+`tests/meson.build`) and re-apply the frosted-window hooks (the
+`adw_widget_frosted_*` calls in the two split views' root/unroot, the
+helpers at the end of `adw-widget-utils.c`, the test in
+`tests/test-navigation-split-view.c`), delete the release's prebuilt `src/stylesheet/*.css`
 (except `empty.css`), and bump the BuildScripts/configuration version.
 
 ---

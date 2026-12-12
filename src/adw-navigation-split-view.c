@@ -642,6 +642,8 @@ adw_navigation_split_view_root (GtkWidget *widget)
 
   if (parent_page)
     adw_navigation_page_add_child_nav_split_view (ADW_NAVIGATION_PAGE (parent_page));
+
+  adw_widget_frosted_root (widget);
 }
 
 static void
@@ -653,6 +655,8 @@ adw_navigation_split_view_unroot (GtkWidget *widget)
 
   if (parent_page)
     adw_navigation_page_remove_child_nav_split_view (ADW_NAVIGATION_PAGE (parent_page));
+
+  adw_widget_frosted_unroot (widget);
 
   GTK_WIDGET_CLASS (adw_navigation_split_view_parent_class)->unroot (widget);
 }

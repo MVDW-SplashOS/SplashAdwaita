@@ -482,6 +482,31 @@ test_adw_navigation_split_view_actions (void)
   g_assert_finalize_object (split_view);
 }
 
+/* SplashOS: a window holding split views is .frosted while any is left */
+static void
+test_adw_navigation_split_view_frosted (void)
+{
+  GtkWidget *window = gtk_window_new ();
+  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+  GtkWidget *a = adw_navigation_split_view_new ();
+  GtkWidget *b = adw_overlay_split_view_new ();
+
+  gtk_window_set_child (GTK_WINDOW (window), box);
+  g_assert_false (gtk_widget_has_css_class (window, "frosted"));
+
+  gtk_box_append (GTK_BOX (box), a);
+  gtk_box_append (GTK_BOX (box), b);
+  g_assert_true (gtk_widget_has_css_class (window, "frosted"));
+
+  gtk_box_remove (GTK_BOX (box), a);
+  g_assert_true (gtk_widget_has_css_class (window, "frosted"));
+
+  gtk_box_remove (GTK_BOX (box), b);
+  g_assert_false (gtk_widget_has_css_class (window, "frosted"));
+
+  gtk_window_destroy (GTK_WINDOW (window));
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -490,6 +515,7 @@ main (int   argc,
   adw_init ();
 
   g_test_add_func ("/Adwaita/NavigationSplitView/sidebar", test_adw_navigation_split_view_sidebar);
+  g_test_add_func ("/Adwaita/NavigationSplitView/frosted", test_adw_navigation_split_view_frosted);
   g_test_add_func ("/Adwaita/NavigationSplitView/content", test_adw_navigation_split_view_content);
   g_test_add_func ("/Adwaita/NavigationSplitView/collapsed", test_adw_navigation_split_view_collapsed);
   g_test_add_func ("/Adwaita/NavigationSplitView/show_content", test_adw_navigation_split_view_show_content);
