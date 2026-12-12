@@ -24,7 +24,8 @@ struct _AdwDialogHost
   GListModel *dialogs_model;
 
   gboolean within_unmap;
-  GPtrArray *dialogs_closed_during_unmap;
+  gboolean within_allocate;
+  GPtrArray *delayed_closed_dialogs;
 
   GtkWidget *last_focus;
 
@@ -198,8 +199,8 @@ dialog_remove_cb (AdwDialog     *dialog,
 
   adw_dialog_set_callbacks (dialog, NULL, NULL, NULL);
 
-  if (self->within_unmap)
-    g_ptr_array_add (self->dialogs_closed_during_unmap, dialog);
+  if (self->within_unmap || self->within_allocate)
+    g_ptr_array_add (self->delayed_closed_dialogs, dialog);
   else
     gtk_widget_unparent (GTK_WIDGET (dialog));
 }
@@ -239,10 +240,24 @@ adw_dialog_host_unroot (GtkWidget *widget)
 }
 
 static void
+remove_delayed_dialogs (AdwDialogHost *self)
+{
+  int i;
+
+  for (i = 0; i < self->delayed_closed_dialogs->len; i++) {
+    AdwDialog *dialog = g_ptr_array_index (self->delayed_closed_dialogs, i);
+
+    gtk_widget_unparent (GTK_WIDGET (dialog));
+  }
+
+  g_ptr_array_remove_range (self->delayed_closed_dialogs, 0,
+                            self->delayed_closed_dialogs->len);
+}
+
+static void
 adw_dialog_host_unmap (GtkWidget *widget)
 {
   AdwDialogHost *self = ADW_DIALOG_HOST (widget);
-  int i;
 
   self->within_unmap = TRUE;
 
@@ -250,14 +265,7 @@ adw_dialog_host_unmap (GtkWidget *widget)
 
   self->within_unmap = FALSE;
 
-  for (i = 0; i < self->dialogs_closed_during_unmap->len; i++) {
-    AdwDialog *dialog = g_ptr_array_index (self->dialogs_closed_during_unmap, i);
-
-    gtk_widget_unparent (GTK_WIDGET (dialog));
-  }
-
-  g_ptr_array_remove_range (self->dialogs_closed_during_unmap, 0,
-                            self->dialogs_closed_during_unmap->len);
+  remove_delayed_dialogs (self);
 }
 
 static void
@@ -281,7 +289,12 @@ adw_dialog_host_size_allocate (GtkWidget *widget,
                                int        height,
                                int        baseline)
 {
+  AdwDialogHost *self = ADW_DIALOG_HOST (widget);
   GtkWidget *child;
+
+  /* A dialog that changes its presentation is unmapped for a moment. If it was
+   * closing, that finishes it, and it must not go while it's being allocated */
+  self->within_allocate = TRUE;
 
   for (child = gtk_widget_get_first_child (widget);
        child;
@@ -295,6 +308,10 @@ adw_dialog_host_size_allocate (GtkWidget *widget,
 
     gtk_widget_allocate (child, width, height, baseline, NULL);
   }
+
+  self->within_allocate = FALSE;
+
+  remove_delayed_dialogs (self);
 }
 
 static void
@@ -320,7 +337,7 @@ adw_dialog_host_dispose (GObject *object)
   g_clear_weak_pointer (&self->last_focus);
 
   g_clear_pointer (&self->dialogs, g_ptr_array_unref);
-  g_clear_pointer (&self->dialogs_closed_during_unmap, g_ptr_array_unref);
+  g_clear_pointer (&self->delayed_closed_dialogs, g_ptr_array_unref);
 
   g_clear_pointer (&self->bin, gtk_widget_unparent);
 
@@ -423,7 +440,7 @@ adw_dialog_host_init (AdwDialogHost *self)
 
   self->dialogs = g_ptr_array_new ();
 
-  self->dialogs_closed_during_unmap = g_ptr_array_new ();
+  self->delayed_closed_dialogs = g_ptr_array_new ();
 
   self->bin = adw_bin_new ();
   gtk_widget_set_parent (self->bin, GTK_WIDGET (self));
