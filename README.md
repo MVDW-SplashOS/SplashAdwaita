@@ -10,15 +10,25 @@ unchanged.
 ## What SplashOS adds
 
 **Stylesheet** (`src/stylesheet/widgets/_splashos.scss`): GNOME 47's shell
-sizes in an Apple-like frosted glass material - translucent tints with a
-hairline light edge and a 1px top highlight. Surfaces over the desktop and
-windows are blurred by the compositor (Wayfire's `blur` plugin, configured
-in SplashShell's `data/wayfire.ini`; Wayfire is patched to blur only behind
-pixels at least half opaque, so these tints stay >= 50% opaque and window
-shadows get no blur halo). Style classes, meant for dark backdrops:
+sizes in two glass materials. **Frosted** is for what is read (panel, menus,
+notifications, sidebars): a tint over a blurred background. **Liquid** is for
+what is touched or shown for a moment (dash, pills, tiles, knobs, buttons,
+on-screen display): clear, with light from above on its rim. Every frosted
+surface has a liquid rim.
+
+Over the desktop the compositor does the optics (Wayfire's `blur` plugin,
+patched in BuildScripts, set up in SplashShell's `data/wayfire.ini`). It goes
+by opacity: below 30% nothing (window shadows), 40-48% liquid, from 56%
+frosted; the 14px along the edge of both bend the background. Keep new tints
+within those ranges. High contrast leaves the light on app widgets out.
+
+Style classes, meant for dark backdrops:
 
 | Class / node | For |
 |--------------|-----|
+| `.frosted-glass`, `.liquid-glass` | a floating surface of the material |
+| `.glass-card` | a group on a frosted surface (notification, media player); with `.frosted-glass` it floats by itself |
+| `button.glass` | a liquid button on either |
 | `.panel`, `.panel.translucent` | the top bar (frosted; transparent over the overview) |
 | `button.panel-button`, `menubutton.panel-button` | GNOME's 26px pill buttons in the 32px panel |
 | `workspace-indicator` | the Activities dots (GNOME: 8px, inactive at 75%) |
