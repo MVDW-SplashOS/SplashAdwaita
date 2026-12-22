@@ -41,6 +41,10 @@ sidebar like on macOS. A collapsed overlay sidebar stays opaque (it lies
 over the content). Flatpak apps use the runtime's libadwaita and keep the
 stock look.
 
+**No accent color**: `ADW_ACCENT_COLOR_NONE`, a neutral gray, for the switch
+in Settings' Appearance page. The accent color comes from the settings
+portal (`accent-color`; SplashOS patches xdg-desktop-portal-gtk to offer it).
+
 **Widgets** (C, exported like every `adw_*` symbol, with GObject
 introspection):
 

@@ -54,7 +54,7 @@ test_adw_accent_color_nearest_from_rgba (void)
   GdkRGBA rgba;
 
   /* Roundtrip */
-  for (int i = 0; i <= ADW_ACCENT_COLOR_SLATE; i++) {
+  for (int i = 0; i <= ADW_ACCENT_COLOR_NONE; i++) {
     adw_accent_color_to_rgba (i, &rgba);
     g_assert_cmpint (i, ==, adw_accent_color_nearest_from_rgba (&rgba));
   }
@@ -214,6 +214,7 @@ test_adw_accent_color_to_rgba (void)
   TEST_ACCENT_TO_RGBA (ADW_ACCENT_COLOR_PINK,   0xd56199);
   TEST_ACCENT_TO_RGBA (ADW_ACCENT_COLOR_PURPLE, 0x9141ac);
   TEST_ACCENT_TO_RGBA (ADW_ACCENT_COLOR_SLATE,  0x6f8396);
+  TEST_ACCENT_TO_RGBA (ADW_ACCENT_COLOR_NONE,   0x767676);
 }
 
 static void

@@ -22,6 +22,8 @@
  * @ADW_ACCENT_COLOR_PINK: Use a pink color (`#d56199`).
  * @ADW_ACCENT_COLOR_PURPLE: Use a purple color (`#9141ac`).
  * @ADW_ACCENT_COLOR_SLATE: Use a slate color (`#6f8396`).
+ * @ADW_ACCENT_COLOR_NONE: No accent color, a neutral gray (`#767676`). Only in
+ *   SplashAdwaita.
  *
  * Describes the available system accent colors.
  *
@@ -46,7 +48,7 @@ adw_accent_color_to_rgba (AdwAccentColor  self,
   const char *hex = NULL;
 
   g_return_if_fail (self >= ADW_ACCENT_COLOR_BLUE);
-  g_return_if_fail (self <= ADW_ACCENT_COLOR_SLATE);
+  g_return_if_fail (self <= ADW_ACCENT_COLOR_NONE);
   g_return_if_fail (rgba != NULL);
 
   switch (self) {
@@ -77,6 +79,9 @@ adw_accent_color_to_rgba (AdwAccentColor  self,
   case ADW_ACCENT_COLOR_SLATE:
     hex = "#6f8396";
     break;
+  case ADW_ACCENT_COLOR_NONE:
+    hex = "#767676";
+    break;
   default:
     g_assert_not_reached ();
   }
@@ -104,7 +109,7 @@ adw_accent_color_to_standalone_rgba (AdwAccentColor  self,
                                      GdkRGBA        *rgba)
 {
   g_return_if_fail (self >= ADW_ACCENT_COLOR_BLUE);
-  g_return_if_fail (self <= ADW_ACCENT_COLOR_SLATE);
+  g_return_if_fail (self <= ADW_ACCENT_COLOR_NONE);
   g_return_if_fail (rgba != NULL);
 
   dark = !!dark;
@@ -167,6 +172,11 @@ adw_accent_color_nearest_from_rgba (GdkRGBA *original_color)
                     original_color->green,
                     original_color->blue,
                     &L, &c, &h);
+
+  /* the settings portal says "none" with a pure gray (xdg-desktop-portal-gtk
+   * as SplashOS patches it) */
+  if (gdk_rgba_equal (original_color, &(GdkRGBA) { 0x76 / 255.0f, 0x76 / 255.0f, 0x76 / 255.0f, original_color->alpha }))
+    return ADW_ACCENT_COLOR_NONE;
 
   if (c < 0.04)
     return ADW_ACCENT_COLOR_SLATE;

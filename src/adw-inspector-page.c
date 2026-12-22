@@ -129,6 +129,8 @@ get_accent_color_name (AdwEnumListItem *item,
     return g_strdup (_("Purple"));
   case ADW_ACCENT_COLOR_SLATE:
     return g_strdup (_("Slate"));
+  case ADW_ACCENT_COLOR_NONE:
+    return g_strdup (_("None"));
   default:
     g_assert_not_reached ();
   }
