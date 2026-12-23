@@ -1,15 +1,14 @@
 calendar {
   color: var(--view-fg-color);
   background-clip: padding-box;
-  border: 1px solid $border_color;
+  border: none;
+  border-radius: $button_radius;
   font-feature-settings: "tnum";
 
   > header {
-    border-bottom: 1px solid $border_color;
-
     > button {
       @extend %button_basic_flat;
-      border-radius: 0;
+      border-radius: $button_radius;
     }
   }
 
@@ -18,11 +17,10 @@ calendar {
     padding-bottom: 3px;
 
     > label.today {
-      box-shadow: inset 0px -2px $border_color;
+      color: var(--accent-color);
+      font-weight: bold;
 
-      &:selected {
-        box-shadow: none;
-      }
+      &:selected { color: var(--accent-fg-color); }
     }
 
     > label {
@@ -34,12 +32,12 @@ calendar {
         padding: 3px;
 
         &:checked {
-          border-radius: $button_radius;
+          border-radius: 999px;
           background-color: color-mix(in srgb, var(--accent-bg-color) 30%, transparent);
         }
 
         &:selected {
-          border-radius: $button_radius;
+          border-radius: 999px;
 
           background-color: var(--accent-bg-color);
           color: var(--accent-fg-color);

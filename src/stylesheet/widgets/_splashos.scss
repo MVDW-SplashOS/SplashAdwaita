@@ -2,33 +2,28 @@
 // apps share one look instead of each carrying its CSS. GNOME 47's layout
 // and sizes (gnome-shell 47 theme: 32px panel, 26px panel pills, 8px
 // workspace dots, the 24em search entry, the dash's 12px padding and 28px
-// radius, 96px app grid icons) in two glass materials:
+// radius, 96px app grid icons) with Apple's restraint in the finish: neutral
+// graphite glass, flat controls told apart by fill, one hairline per surface,
+// soft shadows. No sheens, bevels or coloured tints: the wallpaper and the
+// accent color are the only colors.
 //
-//   - frosted: what is read. A translucent tint, the background blurred.
-//     Panel, menus, notifications, sidebars.
-//   - liquid: what is touched or shown for a moment. Clear, thick glass:
-//     light from above on the rim, a sheen, shade at the bottom. Dash,
-//     pills, tiles, knobs, buttons, the on-screen display.
-//   Every frosted surface has a liquid rim, so the two are one family.
-//
-//   Behind surfaces over the desktop the compositor does the optics
-//   (Wayfire's blur plugin, patched; wayfire.ini [blur]), by opacity:
-//     < 30%        nothing: window shadows
-//     40% - 48%    liquid: mostly clear, bright backgrounds dimmed
-//     >= 56%       frosted
-//   and bends the background in the 14px along the edge of both. Inside a
-//   window there is nothing to bend: the stylesheet draws the light only.
-//   High contrast leaves the light on app widgets out.
+//   - frosted: every surface over windows and the desktop (panel, menus,
+//     notifications, on-screen display). Wayfire's blur plugin blurs behind
+//     it by opacity: nothing below 30% (window shadows), fully from 56%.
+//     Keep tints at 56% or more.
+//   - fills: what is touched, on such a surface or on the overview's
+//     blurred wallpaper: white at 12% / 18% hovered / 26% pressed.
 //   - the overview's backdrop is the blurred wallpaper (splash-shell renders
 //     it, the splash-overview plugin draws it), like GNOME with "Blur my
 //     Shell".
 //   - apps: a window holding a split view gets .frosted (adw-widget-utils.c)
-//     and lets the blurred desktop show through its sidebar.
+//     and lets a hint of the blurred desktop through its sidebar; text on it
+//     must stay as readable as on a solid one.
 //
 // Style classes (on any widget unless a node is named):
 //   .frosted-glass, .liquid-glass     a floating surface of the material
 //   .glass-card                       a group on a frosted surface
-//   button.glass                      a liquid button on either
+//   button.glass                      a round button on either
 //   .panel, .panel.translucent        the top bar (desktop / overview)
 //   button.panel-button,
 //   menubutton.panel-button           a flat pill in the panel
@@ -55,87 +50,52 @@
 
 $splash-panel-height: 32px;
 
+// the login screen before its first wallpaper
 $splash-navy-top: #1b2a49;
 $splash-navy-mid: #0d1424;
 $splash-navy-bottom: #05070d;
 
-// glass on the blurred backdrop (overview, login screen): white tints
-$splash-glass-fill: transparentize(white, 0.86);
-$splash-glass-fill-hover: transparentize(white, 0.78);
-$splash-glass-edge: transparentize(white, 0.82);
-$splash-glass-hover: transparentize(white, 0.88); // flat items
-$splash-text-shadow: 0 1px 8px transparentize(black, 0.5);
+// fills on the blurred backdrop (overview, login screen) and on surfaces
+$splash-glass-fill: transparentize(white, 0.88);
+$splash-glass-fill-hover: transparentize(white, 0.82);
+$splash-glass-fill-active: transparentize(white, 0.74);
+$splash-glass-edge: transparentize(white, 0.88);
+$splash-glass-hover: transparentize(white, 0.90); // flat items
+$splash-login-fill: transparentize(#141416, 0.55); // on the sharp wallpaper
+$splash-text-shadow: 0 1px 3px transparentize(black, 0.55);
 
-// glass over windows and the desktop (compositor blur behind): navy tints,
-// >= 50% opaque or the blur leaves them out
-$splash-glass-bar: transparentize(#0a1020, 0.45);
-$splash-glass-surface: transparentize(#16213a, 0.30);
-// light from above on a thin (frosted) and a thick (liquid) rim
-$splash-glass-highlight: inset 0 1px transparentize(white, 0.78),
-                         inset 1px 0 transparentize(white, 0.93),
-                         inset -1px 0 transparentize(white, 0.93),
-                         inset 0 -1px transparentize(white, 0.92);
-$splash-liquid-highlight: inset 0 1px transparentize(white, 0.52),
-                          inset 1px 0 transparentize(white, 0.86),
-                          inset -1px 0 transparentize(white, 0.86),
-                          inset 0 -1px transparentize(white, 0.74),
-                          inset 0 7px 9px -7px transparentize(white, 0.70),
-                          inset 0 -9px 11px -9px transparentize(black, 0.72);
-$splash-liquid-sheen: linear-gradient(to bottom, transparentize(white, 0.92) 0%,
-                                      transparentize(white, 0.98) 55%,
-                                      transparentize(white, 0.94) 100%);
-$splash-liquid-surface: transparentize(#0a1020, 0.55);
-$splash-glass-shadow: 0 10px 34px transparentize(black, 0.62),
-                      0 1px 4px transparentize(black, 0.75);
+// surfaces over windows and the desktop (compositor blur behind)
+$splash-glass-bar: transparentize(#17171a, 0.38);
+$splash-glass-surface: transparentize(#232326, 0.20);
+$splash-glass-hairline: transparentize(white, 0.88);
+$splash-glass-shadow: 0 12px 32px transparentize(black, 0.70),
+                      0 2px 6px transparentize(black, 0.82),
+                      0 0 0 1px transparentize(black, 0.80);
 
 %splash-glass-pill {
   border-radius: 999px;
   background-color: $splash-glass-fill;
   border: 1px solid $splash-glass-edge;
-  background-image: $splash-liquid-sheen;
   color: white;
-  box-shadow: $splash-liquid-highlight;
-}
-
-// light on a control of any color, in apps too (light and dark)
-@mixin splash-liquid-light($shade: 0.90) {
-  @if $contrast != 'high' {
-    background-image: linear-gradient(to bottom, transparentize(white, 0.90) 0%,
-                                      transparentize(white, 0.98) 60%,
-                                      transparentize(white, 0.95) 100%);
-    box-shadow: inset 0 1px transparentize(white, 0.62),
-                inset 0 -1px transparentize(white, 0.86),
-                inset 0 -7px 8px -7px transparentize(black, $shade - 0.1),
-                0 1px 3px transparentize(black, $shade);
-  }
+  box-shadow: none;
 }
 
 %splash-glass-surface {
   background-color: $splash-glass-surface;
   color: white;
-  border: 1px solid transparentize(white, 0.86);
-  box-shadow: $splash-glass-highlight, $splash-glass-shadow;
-}
-
-%splash-liquid-surface {
-  background-color: $splash-liquid-surface;
-  background-image: $splash-liquid-sheen;
-  color: white;
-  border: 1px solid transparentize(white, 0.80);
-  box-shadow: $splash-liquid-highlight, $splash-glass-shadow;
+  border: 1px solid $splash-glass-hairline;
+  box-shadow: $splash-glass-shadow;
 }
 
 // ---- the materials, for whoever builds a surface --------------------------
 
 .frosted-glass { @extend %splash-glass-surface; border-radius: 18px; }
-.liquid-glass { @extend %splash-liquid-surface; border-radius: 999px; }
+.liquid-glass { @extend %splash-glass-surface; border-radius: 999px; }
 
 .glass-card {
   border-radius: 18px;
-  background-color: transparentize(white, 0.91);
+  background-color: transparentize(white, 0.92);
   color: white;
-  box-shadow: inset 0 1px transparentize(white, 0.88),
-              inset 0 -1px transparentize(white, 0.95);
 
   button.circular.flat {
     min-width: 32px;
@@ -159,8 +119,6 @@ button.glass {
   color: white;
   border-radius: 999px;
   background-color: transparentize(white, 0.88);
-  background-image: $splash-liquid-sheen;
-  box-shadow: $splash-liquid-highlight;
 
   &:hover { background-color: transparentize(white, 0.80); }
   &:active { background-color: transparentize(white, 0.70); }
@@ -172,12 +130,11 @@ button.glass {
 // frosted strip here; transparent over the overview
 .panel {
   background-color: $splash-glass-bar;
-  box-shadow: inset 0 -1px transparentize(white, 0.94);
   color: white;
   min-height: $splash-panel-height;
   padding: 0;
-  font-weight: 700;
-  font-size: 11pt;
+  font-weight: 600;
+  font-size: 10.5pt;
   font-feature-settings: "tnum";
   transition: background-color 250ms ease, box-shadow 250ms ease;
 
@@ -209,13 +166,6 @@ menubutton.panel-button > button {
   &:checked,
   &.checked { background-color: transparentize(white, 0.80); }
 
-  &:hover,
-  &:active,
-  &:checked,
-  &.checked {
-    background-image: $splash-liquid-sheen;
-    box-shadow: $splash-liquid-highlight;
-  }
 }
 
 menubutton.panel-button {
@@ -256,6 +206,10 @@ popover.quick-settings-popover > contents {
   @extend %splash-glass-surface;
   border-radius: 24px;
 }
+
+// clear of the panel and the screen edge, as GNOME's are
+popover.glass > contents { margin-top: 4px; }
+popover.quick-settings-popover > contents { margin: 4px 8px 0 0; }
 
 popover.glass > arrow,
 popover.quick-settings-popover > arrow {
@@ -298,12 +252,12 @@ popover.glass calendar {
   button.circular {
     min-width: 40px;
     min-height: 40px;
-    background-color: transparentize(white, 0.88);
-    background-image: $splash-liquid-sheen;
+    background-color: $splash-glass-fill;
     color: white;
-    box-shadow: $splash-liquid-highlight;
+    box-shadow: none;
 
-    &:hover { background-color: transparentize(white, 0.80); }
+    &:hover { background-color: $splash-glass-fill-hover; }
+    &:active { background-color: $splash-glass-fill-active; }
   }
 }
 
@@ -315,17 +269,15 @@ popover.glass calendar {
   scale {
     padding: 0 4px;
 
-    trough { min-height: 6px; border-radius: 999px; background-color: transparentize(white, 0.82); }
-    highlight { border-radius: 999px; }
-    slider { min-width: 20px; min-height: 20px; }
+    trough { min-height: 8px; border-radius: 999px; background-color: transparentize(white, 0.84); }
+    highlight { border-radius: 999px; background-color: white; }
+    slider { min-width: 20px; min-height: 20px; margin: -7px; background-color: white; }
   }
 }
 
 feature-toggle {
   border-radius: 999px;
-  background-color: transparentize(white, 0.88);
-  background-image: $splash-liquid-sheen;
-  box-shadow: $splash-liquid-highlight;
+  background-color: $splash-glass-fill;
 
   > box > button {
     background: none;
@@ -362,7 +314,7 @@ feature-toggle {
 // ---- on-screen display ---------------------------------------------------------
 
 .osd-level {
-  @extend %splash-liquid-surface;
+  @extend %splash-glass-surface;
   margin: 8px;
   padding: 14px 22px;
   min-width: 250px;
@@ -395,7 +347,7 @@ searchentry.pill {
 
   > text { color: white; }
   > text > placeholder,
-  > image { color: transparentize(white, 0.35); }
+  > image { color: transparentize(white, 0.18); filter: none; opacity: 1; }
 }
 
 // ---- dash and app grid ---------------------------------------------------------------
@@ -407,7 +359,7 @@ searchentry.pill {
   @extend %splash-glass-pill;
   padding: 12px 10px;
   border-radius: 28px;
-  box-shadow: $splash-liquid-highlight, 0 8px 28px transparentize(black, 0.75);
+  box-shadow: 0 8px 28px transparentize(black, 0.82);
 }
 
 .dash-item {
@@ -422,7 +374,6 @@ searchentry.pill {
 
   &:hover { background-color: $splash-glass-hover; }
   &:active, &:checked { background-color: $splash-glass-fill-hover; }
-  &:hover, &:active, &:checked { box-shadow: $splash-liquid-highlight; }
 }
 
 .dash-separator {
@@ -461,8 +412,8 @@ popover.dash-menu separator { background-color: transparentize(white, 0.85); mar
   border-radius: 24px;
   background: none;
   color: white;
-  font-size: 11pt;
-  font-weight: 400;
+  font-size: 10.5pt;
+  font-weight: 500;
   text-shadow: $splash-text-shadow;
   transition: background-color 100ms ease;
 
@@ -472,7 +423,7 @@ popover.dash-menu separator { background-color: transparentize(white, 0.85); mar
 }
 
 // the app grid / search tint over the blurred backdrop
-.overview-glass { background-color: transparentize($splash-navy-mid, 0.55); }
+.overview-glass { background-color: transparentize(#141416, 0.55); }
 
 // ---- frosted app windows ------------------------------------------------------
 
@@ -488,19 +439,17 @@ window.frosted {
   }
 
   .sidebar-pane {
-    background-color: color-mix(in srgb, var(--sidebar-bg-color) 64%, transparent);
+    background-color: color-mix(in srgb, var(--sidebar-bg-color) 86%, transparent);
 
-    &:backdrop { background-color: color-mix(in srgb, var(--sidebar-backdrop-color) 72%, transparent); }
+    &:backdrop { background-color: color-mix(in srgb, var(--sidebar-backdrop-color) 92%, transparent); }
 
     // lists and boxed views in the sidebar share its glass
     .navigation-sidebar,
     scrolledwindow > viewport,
     list.navigation-sidebar { background-color: transparent; }
 
-    // the chosen one is a liquid pill on the frosted sidebar
-    .navigation-sidebar > row:selected,
-    .navigation-sidebar > child:selected,
-    .navigation-sidebar > flowboxchild:selected { @include splash-liquid-light($shade: 0.94); }
+    // a mini calendar lies on the sidebar, it is no card
+    calendar { background-color: transparent; }
   }
 
   // middle panes of three-pane layouts stay solid
@@ -513,39 +462,31 @@ window.frosted {
 // menus and popovers in apps: frosted too (blurred behind by Wayfire)
 popover.menu > contents,
 popover > contents.glassy {
-  background-color: color-mix(in srgb, var(--popover-bg-color) 84%, transparent);
+  background-color: color-mix(in srgb, var(--popover-bg-color) 90%, transparent);
 }
 
-// what is touched in apps: liquid, whatever its color
-switch {
+// the chosen page: its icon takes the accent color
+.navigation-sidebar > row:selected image { color: var(--accent-color); }
+
+// switches and sliders: a plain white knob in light and dark
+switch > slider {
+  background-color: white;
+  box-shadow: 0 0 0 0.5px transparentize(black, 0.92), 0 1px 4px transparentize(black, 0.76);
+}
+scale > trough > slider { background-color: white; }
+
+// one of several (Month | Week): the chosen one is a pill of its own, the
+// others only a hint of a button
+.linked:not(.vertical) > button.toggle:not(.flat) {
+  border-radius: $button_radius;
+  margin: 0 1px;
+
   @if $contrast != 'high' {
-    box-shadow: inset 0 1px 3px transparentize(black, 0.82), inset 0 -1px transparentize(white, 0.88);
-
-    > slider {
-      background-image: linear-gradient(to bottom, white 0%, transparentize(white, 0.45) 45%, transparentize(white, 0.15) 100%);
-      box-shadow: inset 0 1px white, inset 0 0 0 1px transparentize(white, 0.6),
-                  0 1px 1px transparentize(black, 0.85), 0 2px 6px transparentize(black, 0.72);
+    &:not(:checked):not(:hover):not(:active) {
+      background-color: color-mix(in srgb, currentColor 5%, transparent);
     }
-    &:checked > slider { background-color: color-mix(in srgb, var(--accent-bg-color) 22%, white); }
-    &:disabled > slider { box-shadow: inset 0 1px white; }
+    &:checked { background-color: color-mix(in srgb, currentColor 18%, transparent); }
   }
-}
-
-scale > trough {
-  @if $contrast != 'high' {
-    box-shadow: inset 0 1px 2px transparentize(black, 0.86);
-
-    > highlight { box-shadow: inset 0 1px transparentize(white, 0.70); }
-    > slider {
-      background-image: linear-gradient(to bottom, white 0%, transparentize(white, 0.45) 45%, transparentize(white, 0.15) 100%);
-    }
-  }
-}
-
-button.suggested-action,
-button.destructive-action,
-button.pill:not(.flat) {
-  &:not(:disabled) { @include splash-liquid-light; }
 }
 
 // ---- login screen ---------------------------------------------------------------------
@@ -569,7 +510,7 @@ window.greeter {
     text-shadow: 0 1px 12px transparentize(black, 0.65);
   }
   .clock-date { font-size: 20pt; font-weight: 600; }
-  .clock-time { font-size: 82pt; font-weight: 700; letter-spacing: -2px; }
+  .clock-time { font-size: 84pt; font-weight: 600; letter-spacing: -3px; }
 
   .user-name {
     font-size: 15pt;
@@ -592,6 +533,9 @@ window.greeter {
   // the password pill is a box holding an entry and the go button
   box.pill {
     @extend %splash-glass-pill;
+    // the wallpaper is sharp here: a dark fill, or a bright one swallows it
+    background-color: $splash-login-fill;
+    border-color: transparentize(white, 0.72);
     min-height: 34px;
     padding: 0 4px 0 14px;
 
@@ -604,7 +548,7 @@ window.greeter {
       min-height: 32px;
     }
 
-    text > placeholder { color: transparentize(white, 0.35); }
+    text > placeholder { color: transparentize(white, 0.20); filter: none; opacity: 1; }
   }
 
   button.pill-button,
@@ -637,16 +581,14 @@ window.greeter {
     min-height: 44px;
     border-radius: 999px;
     padding: 0;
-    background-color: transparentize(white, 0.84);
-    background-image: $splash-liquid-sheen;
+    background-color: $splash-login-fill;
     color: white;
-    box-shadow: $splash-liquid-highlight;
 
-    &:hover { background-color: $splash-glass-fill-hover; }
+    &:hover { background-color: transparentize(#141416, 0.35); }
   }
 
   .power-label {
-    color: transparentize(white, 0.15);
+    color: white;
     font-size: 9.5pt;
     text-shadow: 0 1px 6px transparentize(black, 0.5);
   }

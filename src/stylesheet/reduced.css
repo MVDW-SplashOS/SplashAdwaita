@@ -7,11 +7,11 @@
 .glass-card.frosted-glass,
 popover.glass > contents,
 popover.quick-settings-popover > contents,
-popover.dash-menu > contents { background-color: #16213a; }
+popover.dash-menu > contents { background-color: #232326; }
 
 .liquid-glass,
 .osd-level,
-.panel:not(.translucent) { background-color: #0a1020; }
+.panel:not(.translucent) { background-color: #17171a; }
 
 /* the window paints a background again: GTK tells the compositor it is
  * opaque */

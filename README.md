@@ -10,25 +10,24 @@ unchanged.
 ## What SplashOS adds
 
 **Stylesheet** (`src/stylesheet/widgets/_splashos.scss`): GNOME 47's shell
-sizes in two glass materials. **Frosted** is for what is read (panel, menus,
-notifications, sidebars): a tint over a blurred background. **Liquid** is for
-what is touched or shown for a moment (dash, pills, tiles, knobs, buttons,
-on-screen display): clear, with light from above on its rim. Every frosted
-surface has a liquid rim.
+sizes with Apple's restraint in the finish. Surfaces over windows and the
+desktop (panel, menus, notifications, on-screen display) are **frosted**
+neutral graphite with one hairline and a soft shadow; what is touched is a
+flat white **fill** at 12 / 18 / 26% (rest, hover, pressed). No sheens, bevels
+or tints: color comes from the wallpaper and the accent. Window colors
+(`_defaults.scss`) are neutral as well.
 
-Over the desktop the compositor does the optics (Wayfire's `blur` plugin,
-patched in BuildScripts, set up in SplashShell's `data/wayfire.ini`). It goes
-by opacity: below 30% nothing (window shadows), 40-48% liquid, from 56%
-frosted; the 14px along the edge of both bend the background. Keep new tints
-within those ranges. High contrast leaves the light on app widgets out.
+The compositor blurs behind a surface by its opacity (Wayfire's `blur` plugin,
+patched in BuildScripts, set up in SplashShell's `data/wayfire.ini`): below
+30% nothing (window shadows), fully from 56%. Keep new tints at 56% or more.
 
 Style classes, meant for dark backdrops:
 
 | Class / node | For |
 |--------------|-----|
-| `.frosted-glass`, `.liquid-glass` | a floating surface of the material |
+| `.frosted-glass` (`.liquid-glass`: the same as a pill) | a floating surface |
 | `.glass-card` | a group on a frosted surface (notification, media player); with `.frosted-glass` it floats by itself |
-| `button.glass` | a liquid button on either |
+| `button.glass` | a round button on either |
 | `.panel`, `.panel.translucent` | the top bar (frosted; transparent over the overview) |
 | `button.panel-button`, `menubutton.panel-button` | GNOME's 26px pill buttons in the 32px panel |
 | `workspace-indicator` | the Activities dots (GNOME: 8px, inactive at 75%) |
@@ -46,8 +45,8 @@ Style classes, meant for dark backdrops:
 put `.frosted` on their window while they are in it (counted, so several
 split views share it; `adw-widget-utils.c`). Such a window paints no
 background of its own: the content pane paints the window background, the
-sidebar a translucent one, so the blurred desktop shows through the
-sidebar like on macOS. A collapsed overlay sidebar stays opaque (it lies
+sidebar a translucent one, so a hint of the blurred desktop
+shows through the sidebar like on macOS. A collapsed overlay sidebar stays opaque (it lies
 over the content). Flatpak apps use the runtime's libadwaita and keep the
 stock look.
 
