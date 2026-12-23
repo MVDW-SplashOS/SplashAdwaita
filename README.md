@@ -56,6 +56,10 @@ paint every glass surface solid (`src/stylesheet/reduced.css`). SplashShell
 switches the compositor's blur off with the same key; it is in Settings'
 Appearance page. A new translucent surface needs a solid color there.
 
+**Maximize button**: with `maximize-menu` on in the same schema it shows
+another icon (`src/stylesheet/maximize-menu.css`), live as well. SplashShell
+sets it while the button opens its menu instead of filling the screen.
+
 **No accent color**: `ADW_ACCENT_COLOR_NONE`, a neutral gray, for the switch
 in Settings' Appearance page. The accent color comes from the settings
 portal (`accent-color`; SplashOS patches xdg-desktop-portal-gtk to offer it).

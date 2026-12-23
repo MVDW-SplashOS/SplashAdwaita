@@ -60,6 +60,8 @@ struct _AdwStyleManager
   /* SplashOS: solid surfaces instead of glass */
   GSettings *splash_settings;
   GtkCssProvider *reduced_provider;
+  /* and another icon on the maximize button */
+  GtkCssProvider *maximize_menu_provider;
 
   AdwColorScheme color_scheme;
   gboolean dark;
@@ -288,34 +290,52 @@ notify_high_contrast_cb (AdwStyleManager *self)
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_HIGH_CONTRAST]);
 }
 
-/* SplashOS: com.splashos.desktop reduced-graphics */
+/* SplashOS: a stylesheet that is there while a key of com.splashos.desktop
+ * is on */
 static void
-update_reduced_graphics (AdwStyleManager *self)
+update_splash_provider (AdwStyleManager  *self,
+                        GtkCssProvider  **provider,
+                        const char       *key,
+                        const char       *resource)
 {
-  gboolean reduced = g_settings_get_boolean (self->splash_settings, "reduced-graphics");
+  gboolean on = g_settings_get_boolean (self->splash_settings, key);
 
-  if (reduced == (self->reduced_provider != NULL))
+  if (on == (*provider != NULL))
     return;
 
-  if (reduced) {
-    self->reduced_provider = gtk_css_provider_new ();
-    gtk_css_provider_load_from_resource (self->reduced_provider,
-                                         "/org/gnome/Adwaita/styles/reduced.css");
+  if (on) {
+    *provider = gtk_css_provider_new ();
+    gtk_css_provider_load_from_resource (*provider, resource);
     gtk_style_context_add_provider_for_display (self->display,
-                                                GTK_STYLE_PROVIDER (self->reduced_provider),
+                                                GTK_STYLE_PROVIDER (*provider),
                                                 GTK_STYLE_PROVIDER_PRIORITY_THEME + 1);
   } else {
     gtk_style_context_remove_provider_for_display (self->display,
-                                                   GTK_STYLE_PROVIDER (self->reduced_provider));
-    g_clear_object (&self->reduced_provider);
+                                                   GTK_STYLE_PROVIDER (*provider));
+    g_clear_object (provider);
   }
 }
 
 static void
-follow_reduced_graphics (AdwStyleManager *self)
+update_reduced_graphics (AdwStyleManager *self)
+{
+  update_splash_provider (self, &self->reduced_provider, "reduced-graphics",
+                          "/org/gnome/Adwaita/styles/reduced.css");
+}
+
+static void
+update_maximize_menu (AdwStyleManager *self)
+{
+  update_splash_provider (self, &self->maximize_menu_provider, "maximize-menu",
+                          "/org/gnome/Adwaita/styles/maximize-menu.css");
+}
+
+static void
+follow_splash_settings (AdwStyleManager *self)
 {
   GSettingsSchemaSource *source = g_settings_schema_source_get_default ();
   GSettingsSchema *schema = NULL;
+  gboolean has_maximize_menu;
 
   /* not there in a sandbox: creating the GSettings would abort */
   if (source)
@@ -323,6 +343,8 @@ follow_reduced_graphics (AdwStyleManager *self)
   if (!schema)
     return;
 
+  /* an older schema: reading a key it does not have would abort, too */
+  has_maximize_menu = g_settings_schema_has_key (schema, "maximize-menu");
   self->splash_settings = g_settings_new_full (schema, NULL, NULL);
   g_settings_schema_unref (schema);
   g_signal_connect_object (self->splash_settings,
@@ -331,6 +353,16 @@ follow_reduced_graphics (AdwStyleManager *self)
                            self,
                            G_CONNECT_SWAPPED);
   update_reduced_graphics (self);
+
+  if (!has_maximize_menu)
+    return;
+
+  g_signal_connect_object (self->splash_settings,
+                           "changed::maximize-menu",
+                           G_CALLBACK (update_maximize_menu),
+                           self,
+                           G_CONNECT_SWAPPED);
+  update_maximize_menu (self);
 }
 
 static void
@@ -377,7 +409,7 @@ adw_style_manager_constructed (GObject *object)
                                                   GTK_STYLE_PROVIDER (self->accent_provider),
                                                   GTK_STYLE_PROVIDER_PRIORITY_THEME);
 
-      follow_reduced_graphics (self);
+      follow_splash_settings (self);
     }
 
     self->animations_provider = gtk_css_provider_new ();
@@ -428,6 +460,7 @@ adw_style_manager_dispose (GObject *object)
   g_clear_object (&self->animations_provider);
   g_clear_object (&self->accent_provider);
   g_clear_object (&self->reduced_provider);
+  g_clear_object (&self->maximize_menu_provider);
   g_clear_object (&self->splash_settings);
 
   G_OBJECT_CLASS (adw_style_manager_parent_class)->dispose (object);

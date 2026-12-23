@@ -6,5 +6,10 @@
       <summary>Reduced graphics</summary>
       <description>Solid surfaces instead of glass, and no blur behind windows: less work for computers without a fast graphics card. SplashAdwaita and SplashShell follow it, Settings' Appearance page changes it.</description>
     </key>
+    <key name="maximize-menu" type="b">
+      <default>false</default>
+      <summary>The maximize button opens a menu</summary>
+      <description>Shows another icon on the maximize button of windows. SplashShell sets it while the button opens its menu, as chosen on Settings' Desktop page.</description>
+    </key>
   </schema>
 </schemalist>

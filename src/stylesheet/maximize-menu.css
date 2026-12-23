@@ -1,0 +1,12 @@
+/* SplashOS: the maximize button opens SplashShell's menu
+ * (com.splashos.desktop maximize-menu), so it does not show the icon for
+ * filling the screen. GTK sets that icon itself: it is hidden, and ours is
+ * drawn in the background of the image. */
+
+windowcontrols > button.maximize > image {
+  -gtk-icon-filter: opacity(0);
+  background-image: -gtk-recolor(url("resource:///org/gnome/Adwaita/styles/window-menu-symbolic.svg"));
+  background-size: 16px 16px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
