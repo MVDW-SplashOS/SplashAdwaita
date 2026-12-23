@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="com.splashos.desktop" path="/com/splashos/desktop/">
+    <key name="reduced-graphics" type="b">
+      <default>false</default>
+      <summary>Reduced graphics</summary>
+      <description>Solid surfaces instead of glass, and no blur behind windows: less work for computers without a fast graphics card. SplashAdwaita and SplashShell follow it, Settings' Appearance page changes it.</description>
+    </key>
+  </schema>
+</schemalist>

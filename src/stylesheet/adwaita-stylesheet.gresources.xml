@@ -3,6 +3,7 @@
   <gresource prefix="/org/gnome/Adwaita/styles">
     <file>base.css</file>
     <file>base-hc.css</file>
+    <file>reduced.css</file>
     <file>defaults-light.css</file>
     <file>defaults-dark.css</file>
 

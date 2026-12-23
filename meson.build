@@ -140,6 +140,7 @@ introspection = introspection_feature.enabled() or introspection_feature.auto()
 
 gnome = import('gnome')
 
+subdir('data')
 subdir('src')
 subdir('po')
 subdir('demo')

@@ -57,6 +57,10 @@ struct _AdwStyleManager
   GtkCssProvider *colors_provider;
   GtkCssProvider *accent_provider;
 
+  /* SplashOS: solid surfaces instead of glass */
+  GSettings *splash_settings;
+  GtkCssProvider *reduced_provider;
+
   AdwColorScheme color_scheme;
   gboolean dark;
   gboolean setting_dark;
@@ -284,6 +288,51 @@ notify_high_contrast_cb (AdwStyleManager *self)
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_HIGH_CONTRAST]);
 }
 
+/* SplashOS: com.splashos.desktop reduced-graphics */
+static void
+update_reduced_graphics (AdwStyleManager *self)
+{
+  gboolean reduced = g_settings_get_boolean (self->splash_settings, "reduced-graphics");
+
+  if (reduced == (self->reduced_provider != NULL))
+    return;
+
+  if (reduced) {
+    self->reduced_provider = gtk_css_provider_new ();
+    gtk_css_provider_load_from_resource (self->reduced_provider,
+                                         "/org/gnome/Adwaita/styles/reduced.css");
+    gtk_style_context_add_provider_for_display (self->display,
+                                                GTK_STYLE_PROVIDER (self->reduced_provider),
+                                                GTK_STYLE_PROVIDER_PRIORITY_THEME + 1);
+  } else {
+    gtk_style_context_remove_provider_for_display (self->display,
+                                                   GTK_STYLE_PROVIDER (self->reduced_provider));
+    g_clear_object (&self->reduced_provider);
+  }
+}
+
+static void
+follow_reduced_graphics (AdwStyleManager *self)
+{
+  GSettingsSchemaSource *source = g_settings_schema_source_get_default ();
+  GSettingsSchema *schema = NULL;
+
+  /* not there in a sandbox: creating the GSettings would abort */
+  if (source)
+    schema = g_settings_schema_source_lookup (source, "com.splashos.desktop", TRUE);
+  if (!schema)
+    return;
+
+  self->splash_settings = g_settings_new_full (schema, NULL, NULL);
+  g_settings_schema_unref (schema);
+  g_signal_connect_object (self->splash_settings,
+                           "changed::reduced-graphics",
+                           G_CALLBACK (update_reduced_graphics),
+                           self,
+                           G_CONNECT_SWAPPED);
+  update_reduced_graphics (self);
+}
+
 static void
 adw_style_manager_constructed (GObject *object)
 {
@@ -327,6 +376,8 @@ adw_style_manager_constructed (GObject *object)
       gtk_style_context_add_provider_for_display (self->display,
                                                   GTK_STYLE_PROVIDER (self->accent_provider),
                                                   GTK_STYLE_PROVIDER_PRIORITY_THEME);
+
+      follow_reduced_graphics (self);
     }
 
     self->animations_provider = gtk_css_provider_new ();
@@ -376,6 +427,8 @@ adw_style_manager_dispose (GObject *object)
   g_clear_object (&self->colors_provider);
   g_clear_object (&self->animations_provider);
   g_clear_object (&self->accent_provider);
+  g_clear_object (&self->reduced_provider);
+  g_clear_object (&self->splash_settings);
 
   G_OBJECT_CLASS (adw_style_manager_parent_class)->dispose (object);
 }

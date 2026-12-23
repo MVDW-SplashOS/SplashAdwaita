@@ -1,0 +1,26 @@
+/* SplashOS: "Reduced Graphics" (com.splashos.desktop reduced-graphics), on
+ * top of base.css: the glass surfaces of widgets/_splashos.scss in solid
+ * colors. The compositor blurs nothing then, and what is behind a solid
+ * window is not drawn at all. */
+
+.frosted-glass,
+.glass-card.frosted-glass,
+popover.glass > contents,
+popover.quick-settings-popover > contents,
+popover.dash-menu > contents { background-color: #16213a; }
+
+.liquid-glass,
+.osd-level,
+.panel:not(.translucent) { background-color: #0a1020; }
+
+/* the window paints a background again: GTK tells the compositor it is
+ * opaque */
+window.frosted.background,
+window.frosted.background:backdrop { background-color: var(--window-bg-color); }
+window.frosted .sidebar-pane { background-color: var(--sidebar-bg-color); }
+window.frosted .sidebar-pane:backdrop { background-color: var(--sidebar-backdrop-color); }
+window.frosted .sidebar-pane .content-pane,
+window.frosted .content-pane .sidebar-pane { background-color: var(--secondary-sidebar-bg-color); }
+
+popover.menu > contents,
+popover > contents.glassy { background-color: var(--popover-bg-color); }
