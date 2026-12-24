@@ -13,6 +13,7 @@
 
 #include <adwaita.h>
 #include "adw-gizmo-private.h"
+#include "adw-preferences-group.h"
 #include "adw-settings-private.h"
 
 struct _AdwInspectorPage
@@ -26,8 +27,11 @@ struct _AdwInspectorPage
   AdwSwitchRow *high_contrast_row;
   AdwSwitchRow *support_accent_colors_row;
   AdwComboRow *accent_color_row;
+  AdwPreferencesGroup *adaptive_preview_group;
 
   GObject *object;
+
+  gboolean realized;
 };
 
 G_DEFINE_FINAL_TYPE (AdwInspectorPage, adw_inspector_page, ADW_TYPE_BIN)
@@ -41,11 +45,41 @@ enum {
 
 static GParamSpec *props[LAST_PROP];
 
+static gboolean
+is_window_compatible (GObject *item)
+{
+  return ADW_IS_WINDOW (item) || ADW_IS_APPLICATION_WINDOW (item);
+}
+
+static GtkWidget *
+create_window_row_cb (GtkWindow        *window,
+                      AdwInspectorPage *self)
+{
+  GtkWidget *row, *btn;
+
+  row = adw_action_row_new ();
+  adw_preferences_row_set_use_markup (ADW_PREFERENCES_ROW (row), FALSE);
+  g_object_bind_property (window, "title", row, "title", G_BINDING_SYNC_CREATE);
+  adw_action_row_set_subtitle (ADW_ACTION_ROW (row), G_OBJECT_TYPE_NAME (window));
+
+  btn = gtk_toggle_button_new ();
+  gtk_button_set_icon_name (GTK_BUTTON (btn), "adw-adaptive-preview-symbolic");
+  /* Translators: tooltip of the buttons in each row in the adaptive preview section */
+  gtk_widget_set_tooltip_text (btn, _("Adaptive Preview"));
+  gtk_widget_set_valign (btn, GTK_ALIGN_CENTER);
+  gtk_widget_add_css_class (btn, "flat");
+  g_object_bind_property (window, "adaptive-preview", btn, "active",
+                          G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+  adw_action_row_add_suffix (ADW_ACTION_ROW (row), btn);
+
+  return row;
+}
+
 static void
 color_scheme_changed_cb (AdwInspectorPage *self)
 {
-  AdwEnumListItem *item = adw_combo_row_get_selected_item (self->color_scheme_row);
-  AdwSystemColorScheme color_scheme = adw_enum_list_item_get_value (item);
+  GtkEnumListItem *item = adw_combo_row_get_selected_item (self->color_scheme_row);
+  AdwSystemColorScheme color_scheme = gtk_enum_list_item_get_value (item);
 
   adw_settings_override_color_scheme (self->settings, color_scheme);
 }
@@ -72,8 +106,8 @@ high_contrast_changed_cb (AdwInspectorPage *self)
 static void
 accent_color_changed_cb (AdwInspectorPage *self)
 {
-  AdwEnumListItem *item = adw_combo_row_get_selected_item (self->accent_color_row);
-  AdwAccentColor accent_color = adw_enum_list_item_get_value (item);
+  GtkEnumListItem *item = adw_combo_row_get_selected_item (self->accent_color_row);
+  AdwAccentColor accent_color = gtk_enum_list_item_get_value (item);
 
   adw_settings_override_accent_color (self->settings, accent_color);
 }
@@ -90,15 +124,22 @@ support_accent_colors_changed_cb (AdwInspectorPage *self)
 }
 
 static char *
-get_system_color_scheme_name (AdwEnumListItem *item,
+get_system_color_scheme_name (GtkEnumListItem *item,
                               gpointer         user_data)
 {
-  switch (adw_enum_list_item_get_value (item)) {
+  switch (gtk_enum_list_item_get_value (item)) {
   case ADW_SYSTEM_COLOR_SCHEME_DEFAULT:
+    /* Translators: one of the color scheme dropdown options in inspector.
+       No preference here means that the system doesn't care if the app is
+       light or dark. */
     return g_strdup (_("No Preference"));
   case ADW_SYSTEM_COLOR_SCHEME_PREFER_DARK:
+    /* Translators: one of the color scheme dropdown options in inspector.
+       The system prefers apps to be dark. */
     return g_strdup (_("Prefer Dark"));
   case ADW_SYSTEM_COLOR_SCHEME_PREFER_LIGHT:
+    /* Translators: one of the color scheme dropdown options in inspector.
+       The system prefers apps to be light. */
     return g_strdup (_("Prefer Light"));
   default:
     return NULL;
@@ -107,27 +148,36 @@ get_system_color_scheme_name (AdwEnumListItem *item,
 }
 
 static char *
-get_accent_color_name (AdwEnumListItem *item,
+get_accent_color_name (GtkEnumListItem *item,
                        gpointer         user_data)
 {
-  switch (adw_enum_list_item_get_value (item)) {
+  switch (gtk_enum_list_item_get_value (item)) {
   case ADW_ACCENT_COLOR_BLUE:
+    /* Translators: one of the accent color dropdown options in inspector */
     return g_strdup (_("Blue"));
   case ADW_ACCENT_COLOR_TEAL:
+    /* Translators: one of the accent color dropdown options in inspector */
     return g_strdup (_("Teal"));
   case ADW_ACCENT_COLOR_GREEN:
+    /* Translators: one of the accent color dropdown options in inspector */
     return g_strdup (_("Green"));
   case ADW_ACCENT_COLOR_YELLOW:
+    /* Translators: one of the accent color dropdown options in inspector */
     return g_strdup (_("Yellow"));
   case ADW_ACCENT_COLOR_ORANGE:
+    /* Translators: one of the accent color dropdown options in inspector */
     return g_strdup (_("Orange"));
   case ADW_ACCENT_COLOR_RED:
+    /* Translators: one of the accent color dropdown options in inspector */
     return g_strdup (_("Red"));
   case ADW_ACCENT_COLOR_PINK:
+    /* Translators: one of the accent color dropdown options in inspector */
     return g_strdup (_("Pink"));
   case ADW_ACCENT_COLOR_PURPLE:
+    /* Translators: one of the accent color dropdown options in inspector */
     return g_strdup (_("Purple"));
   case ADW_ACCENT_COLOR_SLATE:
+    /* Translators: one of the accent color dropdown options in inspector */
     return g_strdup (_("Slate"));
   case ADW_ACCENT_COLOR_NONE:
     return g_strdup (_("None"));
@@ -154,7 +204,7 @@ color_snapshot_cb (AdwGizmo    *color,
                    GtkSnapshot *snapshot)
 {
   GtkListItem *item = g_object_get_data (G_OBJECT (color), "item");
-  AdwEnumListItem *enum_list_item;
+  GtkEnumListItem *enum_list_item;
   AdwAccentColor accent;
   GdkRGBA rgba;
   int w, h;
@@ -162,8 +212,8 @@ color_snapshot_cb (AdwGizmo    *color,
   w = gtk_widget_get_width (GTK_WIDGET (color));
   h = gtk_widget_get_height (GTK_WIDGET (color));
 
-  enum_list_item = ADW_ENUM_LIST_ITEM (gtk_list_item_get_item (item));
-  accent = adw_enum_list_item_get_value (enum_list_item);
+  enum_list_item = GTK_ENUM_LIST_ITEM (gtk_list_item_get_item (item));
+  accent = gtk_enum_list_item_get_value (enum_list_item);
 
   adw_accent_color_to_rgba (accent, &rgba);
 
@@ -217,11 +267,11 @@ accent_color_item_bind_cb (GtkSignalListItemFactory *factory,
 {
   AdwComboRow *row = self->accent_color_row;
   GtkWidget *box, *color, *title, *checkmark;
-  AdwEnumListItem *enum_list_item;
+  GtkEnumListItem *enum_list_item;
   char *accent_name;
   GtkWidget *popup;
 
-  enum_list_item = ADW_ENUM_LIST_ITEM (gtk_list_item_get_item (item));
+  enum_list_item = GTK_ENUM_LIST_ITEM (gtk_list_item_get_item (item));
   accent_name = get_accent_color_name (enum_list_item, NULL);
 
   box = g_object_get_data (G_OBJECT (item), "box");
@@ -268,7 +318,7 @@ adw_inspector_page_get_property (GObject    *object,
 
   switch (prop_id) {
   case PROP_TITLE:
-    /* Translators: The name of the library, not the stylesheet */
+    /* Translators: the name of the library, not the stylesheet */
     g_value_set_string (value, _("Adwaita"));
     break;
   case PROP_OBJECT:
@@ -312,6 +362,20 @@ adw_inspector_page_dispose (GObject *object)
 }
 
 static void
+adw_inspector_page_realize (GtkWidget *widget)
+{
+  AdwInspectorPage *self = ADW_INSPECTOR_PAGE (widget);
+
+  GTK_WIDGET_CLASS (adw_inspector_page_parent_class)->realize (widget);
+
+  if (!self->realized) {
+    gtk_icon_theme_add_resource_path (gtk_icon_theme_get_for_display (gtk_widget_get_display (GTK_WIDGET (self))),
+                                    "/org/gnome/Adwaita/icons");
+    self->realized = TRUE;
+  }
+}
+
+static void
 adw_inspector_page_class_init (AdwInspectorPageClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
@@ -320,6 +384,8 @@ adw_inspector_page_class_init (AdwInspectorPageClass *klass)
   object_class->get_property = adw_inspector_page_get_property;
   object_class->set_property = adw_inspector_page_set_property;
   object_class->dispose = adw_inspector_page_dispose;
+
+  widget_class->realize = adw_inspector_page_realize;
 
   props[PROP_TITLE] =
     g_param_spec_string ("title", NULL, NULL,
@@ -341,6 +407,7 @@ adw_inspector_page_class_init (AdwInspectorPageClass *klass)
   gtk_widget_class_bind_template_child (widget_class, AdwInspectorPage, high_contrast_row);
   gtk_widget_class_bind_template_child (widget_class, AdwInspectorPage, support_accent_colors_row);
   gtk_widget_class_bind_template_child (widget_class, AdwInspectorPage, accent_color_row);
+  gtk_widget_class_bind_template_child (widget_class, AdwInspectorPage, adaptive_preview_group);
 
   gtk_widget_class_bind_template_callback (widget_class, get_system_color_scheme_name);
   gtk_widget_class_bind_template_callback (widget_class, get_accent_color_name);
@@ -360,6 +427,8 @@ adw_inspector_page_init (AdwInspectorPage *self)
   AdwSystemColorScheme color_scheme;
   AdwAccentColor accent_color;
   gboolean supports, hc;
+  GtkFilter *filter;
+  GtkFilterListModel *windows;
 
   self->settings = adw_settings_get_default ();
 
@@ -381,4 +450,15 @@ adw_inspector_page_init (AdwInspectorPage *self)
 
   supports = adw_settings_get_system_supports_accent_colors (self->settings);
   adw_switch_row_set_active (self->support_accent_colors_row, supports);
+
+  filter = GTK_FILTER (gtk_custom_filter_new ((GtkCustomFilterFunc) is_window_compatible, NULL, NULL));
+  windows = gtk_filter_list_model_new (g_object_ref (gtk_window_get_toplevels ()), filter);
+
+  adw_preferences_group_bind_model (self->adaptive_preview_group,
+                                    G_LIST_MODEL (windows),
+                                    (GtkListBoxCreateWidgetFunc) create_window_row_cb,
+                                    self,
+                                    NULL);
+
+  g_object_unref (windows);
 }

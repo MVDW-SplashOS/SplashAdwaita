@@ -21,7 +21,7 @@
  * AdwColorScheme:
  * @ADW_COLOR_SCHEME_DEFAULT: Inherit the parent color-scheme. When set on the
  *   `AdwStyleManager` returned by [func@StyleManager.get_default], it's
- *   equivalent to `ADW_COLOR_SCHEME_PREFER_LIGHT`.
+ *   equivalent to [enum@Adw.ColorScheme.prefer-light].
  * @ADW_COLOR_SCHEME_FORCE_LIGHT: Always use light appearance.
  * @ADW_COLOR_SCHEME_PREFER_LIGHT: Use light appearance unless the system
  *   prefers dark colors.
@@ -47,15 +47,27 @@
  * preferences exists.
  */
 
+#define DEFAULT_DOCUMENT_FONT_FAMILY "Sans"
+#define DEFAULT_DOCUMENT_FONT_SIZE 10
+#define DEFAULT_DOCUMENT_FONT_SIZE_STR "10"
+
+#define DEFAULT_MONOSPACE_FONT_FAMILY "Monospace"
+#define DEFAULT_MONOSPACE_FONT_SIZE 10
+#define DEFAULT_MONOSPACE_FONT_SIZE_STR "10"
+
+#define DEFAULT_DOCUMENT_FONT (DEFAULT_DOCUMENT_FONT_FAMILY " " DEFAULT_DOCUMENT_FONT_SIZE_STR)
+#define DEFAULT_MONOSPACE_FONT (DEFAULT_MONOSPACE_FONT_FAMILY " " DEFAULT_MONOSPACE_FONT_SIZE_STR)
+
 struct _AdwStyleManager
 {
   GObject parent_instance;
 
   GdkDisplay *display;
   AdwSettings *settings;
+  GtkSettings *gtk_settings;
   GtkCssProvider *provider;
-  GtkCssProvider *colors_provider;
   GtkCssProvider *accent_provider;
+  GtkCssProvider *fonts_provider;
 
   /* SplashOS: solid surfaces instead of glass */
   GSettings *splash_settings;
@@ -65,7 +77,8 @@ struct _AdwStyleManager
 
   AdwColorScheme color_scheme;
   gboolean dark;
-  gboolean setting_dark;
+  char *document_font_name;
+  char *monospace_font_name;
 
   GtkCssProvider *animations_provider;
   guint animation_timeout_id;
@@ -83,6 +96,8 @@ enum {
   PROP_SYSTEM_SUPPORTS_ACCENT_COLORS,
   PROP_ACCENT_COLOR,
   PROP_ACCENT_COLOR_RGBA,
+  PROP_DOCUMENT_FONT_NAME,
+  PROP_MONOSPACE_FONT_NAME,
   LAST_PROP,
 };
 
@@ -92,22 +107,13 @@ static GHashTable *display_style_managers = NULL;
 static AdwStyleManager *default_instance = NULL;
 
 typedef enum {
-  UPDATE_BASE         = 1 << 0,
-  UPDATE_COLOR_SCHEME = 1 << 1,
-  UPDATE_ACCENT_COLOR = 1 << 2,
-  UPDATE_ALL = UPDATE_BASE | UPDATE_COLOR_SCHEME | UPDATE_ACCENT_COLOR
-} StylesheetUpdateFlags;
-
-static void
-warn_prefer_dark_theme (AdwStyleManager *self)
-{
-  if (self->setting_dark)
-    return;
-
-  g_warning ("Using GtkSettings:gtk-application-prefer-dark-theme with "
-             "libadwaita is unsupported. Please use "
-             "AdwStyleManager:color-scheme instead.");
-}
+  UPDATE_CONTRAST       = 1 << 0,
+  UPDATE_COLOR_SCHEME   = 1 << 1,
+  UPDATE_ACCENT_COLOR   = 1 << 2,
+  UPDATE_FONTS          = 1 << 3,
+  UPDATE_REDUCED_MOTION = 1 << 4,
+  UPDATE_ALL            = 0xFF
+} G_GNUC_FLAG_ENUM StylesheetUpdateFlags;
 
 static void
 unregister_display (GdkDisplay *display)
@@ -165,16 +171,71 @@ generate_accent_css (AdwStyleManager *self)
   return g_string_free (str, FALSE);
 }
 
+static char*
+generate_fonts_css (AdwStyleManager *self)
+{
+  PangoFontDescription *document_desc = pango_font_description_from_string (self->document_font_name);
+  PangoFontDescription *monospace_desc = pango_font_description_from_string (self->monospace_font_name);
+  GString *str = g_string_new ("");
+
+  g_string_append (str, ":root {\n");
+
+  if (document_desc && (pango_font_description_get_set_fields (document_desc) & (PANGO_FONT_MASK_FAMILY)) != 0) {
+    const char *family = pango_font_description_get_family (document_desc);
+    g_string_append_printf (str, "  --document-font-family: %s;\n", family);
+  } else {
+    g_string_append_printf (str, "  --document-font-family: %s;\n", DEFAULT_DOCUMENT_FONT_FAMILY);
+  }
+
+  if (document_desc && (pango_font_description_get_set_fields (document_desc) & (PANGO_FONT_MASK_SIZE)) != 0) {
+    int size = pango_font_description_get_size (document_desc);
+    char buf[G_ASCII_DTOSTR_BUF_SIZE];
+
+    g_ascii_dtostr (buf, sizeof (buf), (double) size / PANGO_SCALE);
+
+    if (pango_font_description_get_size_is_absolute (document_desc))
+      g_string_append_printf (str, "  --document-font-size: %spx;\n", buf);
+    else
+      g_string_append_printf (str, "  --document-font-size: %spt;\n", buf);
+  } else {
+    g_string_append_printf (str, "  --document-font-size: %dpt;\n", DEFAULT_DOCUMENT_FONT_SIZE);
+  }
+
+  if (monospace_desc && (pango_font_description_get_set_fields (monospace_desc) & (PANGO_FONT_MASK_FAMILY)) != 0) {
+    const char *family = pango_font_description_get_family (monospace_desc);
+    g_string_append_printf (str, "  --monospace-font-family: %s;\n", family);
+  } else {
+    g_string_append_printf (str, "  --monospace-font-family: %s;\n", DEFAULT_MONOSPACE_FONT_FAMILY);
+  }
+
+  if (monospace_desc && (pango_font_description_get_set_fields (monospace_desc) & (PANGO_FONT_MASK_SIZE)) != 0) {
+    int size = pango_font_description_get_size (monospace_desc);
+    char buf[G_ASCII_DTOSTR_BUF_SIZE];
+
+    g_ascii_dtostr (buf, sizeof (buf), (double) size / PANGO_SCALE);
+
+    if (pango_font_description_get_size_is_absolute (monospace_desc))
+      g_string_append_printf (str, "  --monospace-font-size: %spx;\n", buf);
+    else
+      g_string_append_printf (str, "  --monospace-font-size: %spt;\n", buf);
+  } else {
+    g_string_append_printf (str, "  --monospace-font-size: %dpt;\n", DEFAULT_MONOSPACE_FONT_SIZE);
+  }
+
+  pango_font_description_free (document_desc);
+  pango_font_description_free (monospace_desc);
+
+  g_string_append (str, "}");
+
+  return g_string_free (str, FALSE);
+}
+
 static void
 update_stylesheet (AdwStyleManager       *self,
                    StylesheetUpdateFlags  flags)
 {
-  GtkSettings *gtk_settings;
-
   if (!self->display)
     return;
-
-  gtk_settings = gtk_settings_get_for_display (self->display);
 
   if (self->animation_timeout_id)
     g_clear_handle_id (&self->animation_timeout_id, g_source_remove);
@@ -183,38 +244,60 @@ update_stylesheet (AdwStyleManager       *self,
                                               GTK_STYLE_PROVIDER (self->animations_provider),
                                               10000);
 
-  if (flags & UPDATE_COLOR_SCHEME) {
-    self->setting_dark = TRUE;
-
-    g_object_set (gtk_settings,
-                  "gtk-application-prefer-dark-theme", self->dark,
-                  NULL);
-
-    self->setting_dark = FALSE;
-}
-
-  if (flags & UPDATE_BASE && self->provider) {
-    if (adw_settings_get_high_contrast (self->settings))
-      gtk_css_provider_load_from_resource (self->provider,
-                                           "/org/gnome/Adwaita/styles/base-hc.css");
-    else
-      gtk_css_provider_load_from_resource (self->provider,
-                                           "/org/gnome/Adwaita/styles/base.css");
-  }
-
-  if (flags & UPDATE_COLOR_SCHEME && self->colors_provider) {
-    if (self->dark)
-      gtk_css_provider_load_from_resource (self->colors_provider,
-                                           "/org/gnome/Adwaita/styles/defaults-dark.css");
-    else
-      gtk_css_provider_load_from_resource (self->colors_provider,
-                                           "/org/gnome/Adwaita/styles/defaults-light.css");
-  }
-
   if (flags & UPDATE_ACCENT_COLOR && self->accent_provider) {
     char *accent_css = generate_accent_css (self);
     gtk_css_provider_load_from_string (self->accent_provider, accent_css);
     g_free (accent_css);
+  }
+
+  if (flags & UPDATE_FONTS && self->fonts_provider) {
+    char *fonts_css = generate_fonts_css (self);
+    gtk_css_provider_load_from_string (self->fonts_provider, fonts_css);
+    g_free (fonts_css);
+  }
+
+  if (flags & UPDATE_COLOR_SCHEME) {
+    GtkInterfaceColorScheme color_scheme;
+
+    if (self->dark)
+      color_scheme = GTK_INTERFACE_COLOR_SCHEME_DARK;
+    else
+      color_scheme = GTK_INTERFACE_COLOR_SCHEME_LIGHT;
+
+    if (self->provider)
+      g_object_set (self->provider, "prefers-color-scheme", color_scheme, NULL);
+
+    g_object_set (self->gtk_settings,
+                  "gtk-interface-color-scheme", color_scheme,
+                  NULL);
+
+  }
+
+  if (flags & UPDATE_CONTRAST) {
+    GtkInterfaceContrast contrast;
+
+    if (adw_settings_get_high_contrast (self->settings))
+      contrast = GTK_INTERFACE_CONTRAST_MORE;
+    else
+      contrast = GTK_INTERFACE_CONTRAST_NO_PREFERENCE;
+
+    if (self->provider)
+      g_object_set (self->provider, "prefers-contrast", contrast, NULL);
+
+    g_object_set (self->gtk_settings,
+                  "gtk-interface-contrast", contrast,
+                  NULL);
+  }
+
+  if (flags & UPDATE_REDUCED_MOTION) {
+    GtkReducedMotion reduced_motion;
+
+    g_object_get (self->gtk_settings,
+                  "gtk-interface-reduced-motion", &reduced_motion,
+                  NULL);
+
+    if (self->provider)
+      g_object_set (self->provider, "prefers-reduced-motion", reduced_motion, NULL);
   }
 
   self->animation_timeout_id =
@@ -262,6 +345,80 @@ update_dark (AdwStyleManager *self)
 }
 
 static void
+update_fonts (AdwStyleManager *self)
+{
+  gboolean document_changed = FALSE;
+  gboolean monospace_changed = FALSE;
+
+  const char *new_document_font_name = adw_settings_get_document_font_name (self->settings);
+  const char *new_monospace_font_name = adw_settings_get_monospace_font_name (self->settings);
+
+  if (new_document_font_name) {
+    if (g_set_str (&self->document_font_name, new_document_font_name))
+      document_changed = TRUE;
+  } else {
+    char *font_name = NULL;
+
+    g_object_get (self->gtk_settings, "gtk-font-name", &font_name, NULL);
+
+    if (!font_name)
+      font_name = g_strdup (DEFAULT_DOCUMENT_FONT);
+
+    if (g_set_str (&self->document_font_name, font_name))
+      document_changed = TRUE;
+
+    g_free (font_name);
+  }
+
+  if (new_monospace_font_name) {
+    if (g_set_str (&self->monospace_font_name, new_monospace_font_name))
+      monospace_changed = TRUE;
+  } else {
+    char *font_name = NULL;
+    PangoFontDescription *desc = NULL;
+
+    g_object_get (self->gtk_settings, "gtk-font-name", &font_name, NULL);
+
+    if (font_name)
+      desc = pango_font_description_from_string (font_name);
+
+    if (desc) {
+      char *new_str;
+
+      pango_font_description_set_family (desc, DEFAULT_MONOSPACE_FONT_FAMILY);
+
+      new_str = pango_font_description_to_string (desc);
+
+      if (g_set_str (&self->monospace_font_name, new_str))
+        monospace_changed = TRUE;
+
+      g_free (new_str);
+    } else {
+      if (g_set_str (&self->monospace_font_name, DEFAULT_MONOSPACE_FONT))
+        monospace_changed = TRUE;
+    }
+
+    pango_font_description_free (desc);
+    g_free (font_name);
+  }
+
+  if (document_changed || monospace_changed)
+    update_stylesheet (self, UPDATE_FONTS);
+
+  if (document_changed)
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_DOCUMENT_FONT_NAME]);
+
+  if (monospace_changed)
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_MONOSPACE_FONT_NAME]);
+}
+
+static void
+notify_reduced_motion_cb (AdwStyleManager *self)
+{
+  update_stylesheet (self, UPDATE_REDUCED_MOTION);
+}
+
+static void
 notify_system_supports_color_schemes_cb (AdwStyleManager *self)
 {
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SYSTEM_SUPPORTS_COLOR_SCHEMES]);
@@ -285,7 +442,7 @@ notify_system_supports_accent_colors_cb (AdwStyleManager *self)
 static void
 notify_high_contrast_cb (AdwStyleManager *self)
 {
-  update_stylesheet (self, UPDATE_BASE);
+  update_stylesheet (self, UPDATE_CONTRAST);
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_HIGH_CONTRAST]);
 }
@@ -373,24 +530,10 @@ adw_style_manager_constructed (GObject *object)
   G_OBJECT_CLASS (adw_style_manager_parent_class)->constructed (object);
 
   if (self->display) {
-    GtkSettings *settings = gtk_settings_get_for_display (self->display);
-    gboolean prefer_dark_theme;
-
-    g_object_get (settings,
-                  "gtk-application-prefer-dark-theme", &prefer_dark_theme,
-                  NULL);
-
-    if (prefer_dark_theme)
-      warn_prefer_dark_theme (self);
-
-    g_signal_connect_object (settings,
-                             "notify::gtk-application-prefer-dark-theme",
-                             G_CALLBACK (warn_prefer_dark_theme),
-                             self,
-                             G_CONNECT_SWAPPED);
+    self->gtk_settings = gtk_settings_get_for_display (self->display);
 
     if (!adw_is_granite_present () && !g_getenv ("GTK_THEME")) {
-      g_object_set (gtk_settings_get_for_display (self->display),
+      g_object_set (self->gtk_settings,
                     "gtk-theme-name", "Adwaita-empty",
                     NULL);
 
@@ -399,23 +542,33 @@ adw_style_manager_constructed (GObject *object)
                                                   GTK_STYLE_PROVIDER (self->provider),
                                                   GTK_STYLE_PROVIDER_PRIORITY_THEME);
 
-      self->colors_provider = gtk_css_provider_new ();
-      gtk_style_context_add_provider_for_display (self->display,
-                                                  GTK_STYLE_PROVIDER (self->colors_provider),
-                                                  GTK_STYLE_PROVIDER_PRIORITY_THEME);
-
       self->accent_provider = gtk_css_provider_new ();
       gtk_style_context_add_provider_for_display (self->display,
                                                   GTK_STYLE_PROVIDER (self->accent_provider),
                                                   GTK_STYLE_PROVIDER_PRIORITY_THEME);
 
       follow_splash_settings (self);
+      self->fonts_provider = gtk_css_provider_new ();
+      gtk_style_context_add_provider_for_display (self->display,
+                                                  GTK_STYLE_PROVIDER (self->fonts_provider),
+                                                  GTK_STYLE_PROVIDER_PRIORITY_THEME);
     }
 
     self->animations_provider = gtk_css_provider_new ();
     gtk_css_provider_load_from_string (self->animations_provider,
                                        "* { transition: none; }");
+  } else {
+    self->gtk_settings = gtk_settings_get_default ();
   }
+
+  g_signal_connect_object (self->gtk_settings, "notify::gtk-font-name",
+                           G_CALLBACK (update_fonts),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect_object (self->gtk_settings, "notify::gtk-interface-reduced-motion",
+                           G_CALLBACK (notify_reduced_motion_cb),
+                           self,
+                           G_CONNECT_SWAPPED);
 
   self->settings = adw_settings_get_default ();
 
@@ -444,9 +597,25 @@ adw_style_manager_constructed (GObject *object)
                            G_CALLBACK (notify_high_contrast_cb),
                            self,
                            G_CONNECT_SWAPPED);
+  g_signal_connect_object (self->settings,
+                           "notify::document-font-name",
+                           G_CALLBACK (update_fonts),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect_object (self->settings,
+                           "notify::monospace-font-name",
+                           G_CALLBACK (update_fonts),
+                           self,
+                           G_CONNECT_SWAPPED);
 
   update_dark (self);
+  update_fonts (self);
   update_stylesheet (self, UPDATE_ALL);
+
+  if (self->provider) {
+    gtk_css_provider_load_from_resource (self->provider,
+                                         "/org/gnome/Adwaita/styles/gtk.css");
+  }
 }
 
 static void
@@ -456,12 +625,14 @@ adw_style_manager_dispose (GObject *object)
 
   g_clear_handle_id (&self->animation_timeout_id, g_source_remove);
   g_clear_object (&self->provider);
-  g_clear_object (&self->colors_provider);
   g_clear_object (&self->animations_provider);
   g_clear_object (&self->accent_provider);
   g_clear_object (&self->reduced_provider);
   g_clear_object (&self->maximize_menu_provider);
   g_clear_object (&self->splash_settings);
+  g_clear_object (&self->fonts_provider);
+  g_clear_pointer (&self->document_font_name, g_free);
+  g_clear_pointer (&self->monospace_font_name, g_free);
 
   G_OBJECT_CLASS (adw_style_manager_parent_class)->dispose (object);
 }
@@ -505,6 +676,14 @@ adw_style_manager_get_property (GObject    *object,
 
   case PROP_ACCENT_COLOR_RGBA:
     g_value_take_boxed (value, adw_style_manager_get_accent_color_rgba (self));
+    break;
+
+  case PROP_DOCUMENT_FONT_NAME:
+    g_value_set_string (value, adw_style_manager_get_document_font_name (self));
+    break;
+
+  case PROP_MONOSPACE_FONT_NAME:
+    g_value_set_string (value, adw_style_manager_get_monospace_font_name (self));
     break;
 
   default:
@@ -567,26 +746,27 @@ adw_style_manager_class_init (AdwStyleManagerClass *klass)
    * [property@StyleManager:dark] property can be used to query the current
    * effective appearance.
    *
-   * The `ADW_COLOR_SCHEME_PREFER_LIGHT` color scheme results in the application
-   * using light appearance unless the system prefers dark colors. This is the
-   * default value.
+   * The [enum@Adw.ColorScheme.prefer-light] color scheme results in the
+   * application using light appearance unless the system prefers dark colors.
+   * This is the default value.
    *
-   * The `ADW_COLOR_SCHEME_PREFER_DARK` color scheme results in the application
-   * using dark appearance, but can still switch to the light appearance if the
-   * system can prefers it, for example, when the high contrast preference is
+   * The [enum@Adw.ColorScheme.prefer-dark] color scheme results in the
+   * application using dark appearance, but can still switch to the light
+   * appearance if the system can prefers it, for example, when the high
+   * contrast preference is
    * enabled.
    *
-   * The `ADW_COLOR_SCHEME_FORCE_LIGHT` and `ADW_COLOR_SCHEME_FORCE_DARK` values
-   * ignore the system preference entirely. They are useful if the application
-   * wants to match its UI to its content or to provide a separate color scheme
-   * switcher.
+   * The [enum@Adw.ColorScheme.force-light] and [enum@Adw.ColorScheme.force-dark]
+   * values ignore the system preference entirely. They are useful if the
+   * application wants to match its UI to its content or to provide a separate
+   * color scheme switcher.
    *
    * If a per-[class@Gdk.Display] style manager has its color scheme set to
-   * `ADW_COLOR_SCHEME_DEFAULT`, it will inherit the color scheme from the
+   * [enum@Adw.ColorScheme.default], it will inherit the color scheme from the
    * default style manager.
    *
-   * For the default style manager, `ADW_COLOR_SCHEME_DEFAULT` is equivalent to
-   * `ADW_COLOR_SCHEME_PREFER_LIGHT`.
+   * For the default style manager, [enum@Adw.ColorScheme.default] is equivalent
+   * to [enum@Adw.ColorScheme.prefer-light].
    *
    * The [property@StyleManager:system-supports-color-schemes] property can be
    * used to check if the current environment provides a color scheme
@@ -688,6 +868,40 @@ adw_style_manager_class_init (AdwStyleManagerClass *klass)
     g_param_spec_boxed ("accent-color-rgba", NULL, NULL,
                         GDK_TYPE_RGBA,
                         G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+
+  /**
+   * AdwStyleManager:document-font-name:
+   *
+   * The system document font.
+   *
+   * The font is in the same format as [property@Gtk.Settings:gtk-font-name],
+   * e.g. "Adwaita Sans 12".
+   *
+   * Use [func@Pango.FontDescription.from_string] to parse it.
+   *
+   * Since: 1.7
+   */
+  props[PROP_DOCUMENT_FONT_NAME] =
+    g_param_spec_string ("document-font-name", NULL, NULL,
+                         DEFAULT_DOCUMENT_FONT,
+                         G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+
+  /**
+   * AdwStyleManager:monospace-font-name:
+   *
+   * The system monospace font.
+   *
+   * The font is in the same format as [property@Gtk.Settings:gtk-font-name],
+   * e.g. "Adwaita Mono 11".
+   *
+   * Use [func@Pango.FontDescription.from_string] to parse it.
+   *
+   * Since: 1.7
+   */
+  props[PROP_MONOSPACE_FONT_NAME] =
+    g_param_spec_string ("monospace-font-name", NULL, NULL,
+                         DEFAULT_MONOSPACE_FONT,
+                         G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
   g_object_class_install_properties (object_class, LAST_PROP, props);
 }
@@ -821,26 +1035,26 @@ adw_style_manager_get_color_scheme (AdwStyleManager *self)
  * [property@StyleManager:dark] property can be used to query the current
  * effective appearance.
  *
- * The `ADW_COLOR_SCHEME_PREFER_LIGHT` color scheme results in the application
- * using light appearance unless the system prefers dark colors. This is the
- * default value.
+ * The [enum@Adw.ColorScheme.prefer-light] color scheme results in the
+ * application using light appearance unless the system prefers dark colors.
+ * This is the default value.
  *
- * The `ADW_COLOR_SCHEME_PREFER_DARK` color scheme results in the application
- * using dark appearance, but can still switch to the light appearance if the
- * system can prefers it, for example, when the high contrast preference is
- * enabled.
+ * The [enum@Adw.ColorScheme.prefer-dark] color scheme results in the
+ * application using dark appearance, but can still switch to the light
+ * appearance if the system can prefers it, for example, when the high contrast
+ * preference is enabled.
  *
- * The `ADW_COLOR_SCHEME_FORCE_LIGHT` and `ADW_COLOR_SCHEME_FORCE_DARK` values
- * ignore the system preference entirely. They are useful if the application
- * wants to match its UI to its content or to provide a separate color scheme
- * switcher.
+ * The [enum@Adw.ColorScheme.force-light] and [enum@Adw.ColorScheme.force-dark]
+ * values ignore the system preference entirely. They are useful if the
+ * application wants to match its UI to its content or to provide a separate
+ * color scheme switcher.
  *
  * If a per-[class@Gdk.Display] style manager has its color scheme set to
- * `ADW_COLOR_SCHEME_DEFAULT`, it will inherit the color scheme from the
+ * [enum@Adw.ColorScheme.default], it will inherit the color scheme from the
  * default style manager.
  *
- * For the default style manager, `ADW_COLOR_SCHEME_DEFAULT` is equivalent to
- * `ADW_COLOR_SCHEME_PREFER_LIGHT`.
+ * For the default style manager, [enum@Adw.ColorScheme.default] is equivalent
+ * to [enum@Adw.ColorScheme.prefer-light].
  *
  * The [property@StyleManager:system-supports-color-schemes] property can be
  * used to check if the current environment provides a color scheme
@@ -1006,4 +1220,56 @@ adw_style_manager_get_accent_color_rgba (AdwStyleManager *self)
   adw_accent_color_to_rgba (color, &rgba);
 
   return gdk_rgba_copy (&rgba);
+}
+
+/**
+ * adw_style_manager_get_document_font_name:
+ * @self: a style manager
+ *
+ * Gets the system document font.
+ *
+ * The font is in the same format as [property@Gtk.Settings:gtk-font-name],
+ * e.g. "Adwaita Sans 12".
+ *
+ * Use [func@Pango.FontDescription.from_string] to parse it.
+ *
+ * Returns: the system document font
+ *
+ * Since: 1.7
+ */
+const char *
+adw_style_manager_get_document_font_name (AdwStyleManager *self)
+{
+  g_return_val_if_fail (ADW_IS_STYLE_MANAGER (self), NULL);
+
+  if (!self->document_font_name)
+    return DEFAULT_DOCUMENT_FONT;
+
+  return self->document_font_name;
+}
+
+/**
+ * adw_style_manager_get_monospace_font_name:
+ * @self: a style manager
+ *
+ * Gets the system monospace font.
+ *
+ * The font is in the same format as [property@Gtk.Settings:gtk-font-name],
+ * e.g. "Adwaita Mono 11".
+ *
+ * Use [func@Pango.FontDescription.from_string] to parse it.
+ *
+ * Returns: the system monospace font
+ *
+ * Since: 1.7
+ */
+const char *
+adw_style_manager_get_monospace_font_name (AdwStyleManager *self)
+{
+  g_return_val_if_fail (ADW_IS_STYLE_MANAGER (self), NULL);
+
+  if (!self->document_font_name)
+    return DEFAULT_MONOSPACE_FONT;
+
+  return self->monospace_font_name;
 }

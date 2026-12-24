@@ -73,8 +73,6 @@ typedef struct
   GtkLabel *title;
   GtkBox *title_box;
 
-  GtkWidget *previous_parent;
-
   int title_lines;
   int subtitle_lines;
   gboolean subtitle_selectable;
@@ -169,21 +167,45 @@ row_activated_cb (AdwActionRow  *self,
 }
 
 static void
-parent_cb (AdwActionRow *self)
+activatable_widget_weak_notify (gpointer  data,
+                                GObject  *where_the_object_was)
 {
+  AdwActionRow *self = ADW_ACTION_ROW (data);
   AdwActionRowPrivate *priv = adw_action_row_get_instance_private (self);
-  GtkWidget *parent = gtk_widget_get_parent (GTK_WIDGET (self));
 
-  if (priv->previous_parent != NULL) {
-    g_signal_handlers_disconnect_by_func (priv->previous_parent, G_CALLBACK (row_activated_cb), self);
-    priv->previous_parent = NULL;
+  priv->activatable_widget = NULL;
+  priv->activatable_binding = NULL;
+
+  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ACTIVATABLE_WIDGET]);
+}
+
+static void
+adw_action_row_root (GtkWidget *widget)
+{
+  GtkWidget *parent;
+
+  GTK_WIDGET_CLASS (adw_action_row_parent_class)->root (widget);
+
+  parent = gtk_widget_get_parent (widget);
+
+  if (GTK_IS_LIST_BOX (parent)) {
+    g_signal_connect_swapped (parent, "row-activated",
+                              G_CALLBACK (row_activated_cb), widget);
+  }
+}
+
+static void
+adw_action_row_unroot (GtkWidget *widget)
+{
+  GtkWidget *parent = gtk_widget_get_parent (widget);
+
+  if (GTK_IS_LIST_BOX (parent)) {
+    g_signal_handlers_disconnect_by_func (parent,
+                                          G_CALLBACK (row_activated_cb),
+                                          widget);
   }
 
-  if (parent == NULL || !GTK_IS_LIST_BOX (parent))
-    return;
-
-  priv->previous_parent = parent;
-  g_signal_connect_swapped (parent, "row-activated", G_CALLBACK (row_activated_cb), self);
+  GTK_WIDGET_CLASS (adw_action_row_parent_class)->unroot (widget);
 }
 
 static void
@@ -251,17 +273,43 @@ adw_action_row_set_property (GObject      *object,
 }
 
 static void
+adw_action_row_constructed (GObject *object)
+{
+  AdwActionRow *self = ADW_ACTION_ROW (object);
+  AdwActionRowPrivate *priv = adw_action_row_get_instance_private (self);
+  gboolean use_markup;
+
+  G_OBJECT_CLASS (adw_action_row_parent_class)->constructed (object);
+
+  /* We use bindings to sync the label text and use-markup properties, which
+   * will happen immediately after constructed. But order matters. use-markup
+   * has to be set first.
+   */
+  use_markup = adw_preferences_row_get_use_markup (ADW_PREFERENCES_ROW (self));
+  gtk_label_set_use_markup (GTK_LABEL (priv->title), use_markup);
+  gtk_label_set_use_markup (GTK_LABEL (priv->subtitle), use_markup);
+}
+
+static void
 adw_action_row_dispose (GObject *object)
 {
   AdwActionRow *self = ADW_ACTION_ROW (object);
   AdwActionRowPrivate *priv = adw_action_row_get_instance_private (self);
 
-  if (priv->previous_parent != NULL) {
-    g_signal_handlers_disconnect_by_func (priv->previous_parent, G_CALLBACK (row_activated_cb), self);
-    priv->previous_parent = NULL;
-  }
+  g_clear_pointer (&priv->activatable_binding, g_binding_unbind);
 
-  adw_action_row_set_activatable_widget (self, NULL);
+  if (priv->activatable_widget) {
+    gtk_accessible_reset_relation (GTK_ACCESSIBLE (priv->activatable_widget),
+                                   GTK_ACCESSIBLE_RELATION_LABELLED_BY);
+    gtk_accessible_reset_relation (GTK_ACCESSIBLE (priv->activatable_widget),
+                                   GTK_ACCESSIBLE_RELATION_DESCRIBED_BY);
+
+    g_object_weak_unref (G_OBJECT (priv->activatable_widget),
+                         activatable_widget_weak_notify,
+                         self);
+
+    priv->activatable_widget = NULL;
+  }
 
   G_OBJECT_CLASS (adw_action_row_parent_class)->dispose (object);
 }
@@ -285,7 +333,11 @@ adw_action_row_class_init (AdwActionRowClass *klass)
 
   object_class->get_property = adw_action_row_get_property;
   object_class->set_property = adw_action_row_set_property;
+  object_class->constructed = adw_action_row_constructed;
   object_class->dispose = adw_action_row_dispose;
+
+  widget_class->root = adw_action_row_root;
+  widget_class->unroot = adw_action_row_unroot;
 
   klass->activate = adw_action_row_activate_real;
 
@@ -410,8 +462,6 @@ static void
 adw_action_row_init (AdwActionRow *self)
 {
   gtk_widget_init_template (GTK_WIDGET (self));
-
-  g_signal_connect (self, "notify::parent", G_CALLBACK (parent_cb), NULL);
 }
 
 static void
@@ -421,11 +471,8 @@ adw_action_row_buildable_add_child (GtkBuildable *buildable,
                                     const char   *type)
 {
   AdwActionRow *self = ADW_ACTION_ROW (buildable);
-  AdwActionRowPrivate *priv = adw_action_row_get_instance_private (self);
 
-  if (!priv->header)
-    parent_buildable_iface->add_child (buildable, builder, child, type);
-  else if (g_strcmp0 (type, "prefix") == 0)
+  if (g_strcmp0 (type, "prefix") == 0)
     adw_action_row_add_prefix (self, GTK_WIDGET (child));
   else if (g_strcmp0 (type, "suffix") == 0)
     adw_action_row_add_suffix (self, GTK_WIDGET (child));
@@ -548,7 +595,7 @@ adw_action_row_get_subtitle (AdwActionRow *self)
 
   priv = adw_action_row_get_instance_private (self);
 
-  return gtk_label_get_text (priv->subtitle);
+  return gtk_label_get_label (priv->subtitle);
 }
 
 /**
@@ -574,7 +621,7 @@ adw_action_row_set_subtitle (AdwActionRow *self,
   if (g_strcmp0 (gtk_label_get_text (priv->subtitle), subtitle) == 0)
     return;
 
-  gtk_label_set_label (priv->subtitle, subtitle);
+  gtk_label_set_label (priv->subtitle, subtitle ? subtitle : "");
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SUBTITLE]);
 }
@@ -648,19 +695,6 @@ adw_action_row_get_activatable_widget (AdwActionRow *self)
   priv = adw_action_row_get_instance_private (self);
 
   return priv->activatable_widget;
-}
-
-static void
-activatable_widget_weak_notify (gpointer  data,
-                                GObject  *where_the_object_was)
-{
-  AdwActionRow *self = ADW_ACTION_ROW (data);
-  AdwActionRowPrivate *priv = adw_action_row_get_instance_private (self);
-
-  priv->activatable_widget = NULL;
-  priv->activatable_binding = NULL;
-
-  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ACTIVATABLE_WIDGET]);
 }
 
 /**

@@ -62,7 +62,7 @@
  *
  * ## Accessibility
  *
- * `AdwComboRow` uses the `GTK_ACCESSIBLE_ROLE_COMBO_BOX` role.
+ * `AdwComboRow` uses the [enum@Gtk.AccessibleRole.combo-box] role.
  */
 
 /*
@@ -159,18 +159,26 @@ selection_item_changed (AdwComboRow *self)
 {
   AdwComboRowPrivate *priv = adw_combo_row_get_instance_private (self);
 
-  if (priv->use_subtitle) {
-    if (g_list_model_get_n_items (G_LIST_MODEL (priv->current_selection)) > 0) {
-      GtkListItem *item = g_list_model_get_item (G_LIST_MODEL (priv->current_selection), 0);
-      char *repr = get_item_representation (self, item);
+  if (priv->current_selection != NULL &&
+      g_list_model_get_n_items (G_LIST_MODEL (priv->current_selection)) > 0) {
+    GtkListItem *item = g_list_model_get_item (G_LIST_MODEL (priv->current_selection), 0);
+    char *repr = get_item_representation (self, item);
 
+    gtk_accessible_update_property (GTK_ACCESSIBLE (self),
+                                    GTK_ACCESSIBLE_PROPERTY_VALUE_TEXT, repr,
+                                    -1);
+
+    if (priv->use_subtitle)
       adw_action_row_set_subtitle (ADW_ACTION_ROW (self), repr);
 
-      g_free (repr);
-      g_object_unref (item);
-    } else {
+    g_free (repr);
+    g_object_unref (item);
+  } else {
+    gtk_accessible_reset_property (GTK_ACCESSIBLE (self),
+                                   GTK_ACCESSIBLE_PROPERTY_VALUE_TEXT);
+
+    if (priv->use_subtitle)
       adw_action_row_set_subtitle (ADW_ACTION_ROW (self), NULL);
-    }
   }
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SELECTED_ITEM]);
@@ -291,6 +299,7 @@ setup_item (GtkSignalListItemFactory *factory,
   gtk_label_set_xalign (GTK_LABEL (label), 0.0);
   gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_END);
   gtk_label_set_max_width_chars (GTK_LABEL (label), 20);
+  gtk_label_set_width_chars (GTK_LABEL (label), 1);
   gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
   gtk_box_append (GTK_BOX (box), label);
 
@@ -1115,6 +1124,7 @@ adw_combo_row_set_expression (AdwComboRow   *self,
     gtk_expression_ref (priv->expression);
 
   selection_changed (self);
+  selection_item_changed (self);
 
   update_filter (self);
 
@@ -1243,7 +1253,7 @@ adw_combo_row_set_enable_search (AdwComboRow *self,
   gtk_editable_set_text (GTK_EDITABLE (priv->search_entry), "");
   gtk_widget_set_visible (GTK_WIDGET (priv->search_entry), enable_search);
 
-  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_USE_SUBTITLE]);
+  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ENABLE_SEARCH]);
 }
 
 /**

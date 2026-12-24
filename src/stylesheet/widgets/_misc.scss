@@ -31,28 +31,23 @@ separator {
   }
 }
 
-/*********************
- * App Notifications *
- *********************/
-
-.app-notification {
-  @extend %osd;
-
-  padding: 10px;
-  border-spacing: 10px;
-  border-radius: 0 0 $card_radius $card_radius;
-  background-image: linear-gradient(to bottom, RGB(0 0 0 / 20%), transparent 2px);
-  background-clip: padding-box;
-
-  border { border: none; }
-}
-
 /**********
  * Toasts *
  **********/
 
 toast {
-  @extend %osd;
+  background: $toast_bg_color;
+  color: $toast_fg_color;
+  box-shadow: 0 1px 3px 1px RGB(0 0 6 / 7%),
+              0 2px 6px 2px RGB(0 0 6 / 3%);
+
+  --standalone-color-oklab: #{$standalone-color-oklab-dark};
+
+  --accent-color: oklab(from var(--accent-bg-color) var(--standalone-color-oklab));
+  --destructive-color: oklab(from var(--destructive-bg-color) var(--standalone-color-oklab));
+  --success-color: oklab(from var(--success-bg-color) var(--standalone-color-oklab));
+  --warning-color: oklab(from var(--warning-bg-color) var(--standalone-color-oklab));
+  --error-color: oklab(from var(--error-bg-color) var(--standalone-color-oklab));
 
   margin: 12px;
   margin-bottom: 24px;
@@ -68,7 +63,7 @@ toast {
     margin: 0 6px;
   }
 
-  @if $contrast == 'high' {
+  @media (prefers-contrast: more) {
     box-shadow: 0 0 0 1px $border_color;
   }
 }
@@ -134,23 +129,24 @@ statuspage {
     border-spacing: 36px;
 
     > clamp > box {
-      border-spacing: 12px;
+      border-spacing: 36px;
 
       > .icon {
         color: color-mix(in srgb, currentColor var(--dim-opacity), transparent);
         -gtk-icon-size: 128px;
+        -gtk-icon-weight: 134;
 
         &:disabled {
           opacity: var(--disabled-opacity);
         }
-
-        &:not(:last-child) {
-          margin-bottom: 24px;
-        }
       }
 
-      > .title {
-        @extend .title-1;
+      > box {
+        border-spacing: 12px;
+
+        > .title {
+          @extend .title-1;
+        }
       }
     }
   }
@@ -160,16 +156,19 @@ statuspage {
     border-spacing: 24px;
 
     > clamp > box {
+      border-spacing: 24px;
+
       > .icon {
         -gtk-icon-size: 96px;
-
-        &:not(:last-child) {
-          margin-bottom: 12px;
-        }
+        -gtk-icon-weight: 134;
       }
 
-      > .title {
-        @extend .title-2;
+      > box {
+        border-spacing: 12px;
+
+        > .title {
+          @extend .title-2;
+        }
       }
     }
   }
@@ -179,16 +178,19 @@ statuspage {
     border-spacing: 24px;
 
     > clamp > box {
+      border-spacing: 24px;
+
       > .icon {
         -gtk-icon-size: 64px;
-
-        &:not(:last-child) {
-          margin-bottom: 12px;
-        }
+        -gtk-icon-weight: 267;
       }
 
-      > .title {
-        @extend .title-2;
+      > box {
+        border-spacing: 12px;
+
+        > .title {
+          @extend .title-2;
+        }
       }
     }
   }
@@ -202,18 +204,23 @@ statuspage {
     color: var(--card-fg-color);
     border-radius: $card_radius;
     // SplashOS: a hairline glass edge, as the login screen's pills
-    box-shadow: 0 0 0 1px if($contrast == 'high', $border_color, var(--splash-glass-edge, RGB(0 0 0 / 3%))),
-                0 1px 3px 1px RGB(0 0 0 / 7%),
-                0 2px 6px 2px RGB(0 0 0 / 3%);
+    box-shadow: 0 0 0 1px var(--splash-glass-edge),
+                0 1px 3px 1px RGB(0 0 6 / 7%),
+                0 2px 6px 2px RGB(0 0 6 / 3%);
+
+    @media (prefers-contrast: more) {
+      box-shadow: 0 0 0 1px $border_color,
+                  0 1px 3px 1px RGB(0 0 6 / 7%),
+                  0 2px 6px 2px RGB(0 0 6 / 3%);
+    }
 
     .osd &, &.osd {
       background-color: color-mix(in srgb, currentColor 10%, transparent);
       color: $osd_fg_color;
+      box-shadow: none;
 
-      @if $contrast == 'high' {
+      @media (prefers-contrast: more) {
         box-shadow: 0 0 0 1px $border_color;
-      } @else {
-        box-shadow: none;
       }
     }
   }
@@ -235,8 +242,6 @@ statuspage {
 
 /* Transition shadows */
 
-flap,
-leaflet,
 navigation-view,
 overlay-split-view {
   @include transition-shadows();

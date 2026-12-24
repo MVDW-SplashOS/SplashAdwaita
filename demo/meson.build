@@ -50,22 +50,34 @@ adwaita_demo_sources = [
   'pages/tab-view/adw-tab-view-demo-page.c',
   'pages/tab-view/adw-tab-view-demo-window.c',
   'pages/toasts/adw-demo-page-toasts.c',
+  'pages/toggles/adw-demo-page-toggles.c',
   'pages/view-switcher/adw-demo-page-view-switcher.c',
   'pages/view-switcher/adw-view-switcher-demo-dialog.c',
   'pages/welcome/adw-demo-page-welcome.c',
+  'pages/wrap-box/adw-demo-page-wrap-box.c',
 
   'adwaita-demo.c',
   'adw-demo-debug-info.c',
   'adw-demo-preferences-dialog.c',
+  'adw-demo-sidebar-item.c',
   'adw-demo-window.c',
   demo_config_h,
   libadwaita_generated_headers,
 ]
 
+demo_kwargs = {}
+# This results in a warning, that android_exe_type is only available
+# starting with meson >= 1.8.0. As there are some jobs running with
+# fatal warnings, put this behind a host_machine is android guard too.
+if meson.version().version_compare('>= 1.8.0') and host_machine.system() == 'android'
+  demo_kwargs += { 'android_exe_type': 'application' }
+endif
+
 adwaita_demo = executable('adwaita-@0@-demo'.format(apiversion),
   adwaita_demo_sources,
   dependencies: libadwaita_dep,
   install: true,
+  kwargs: demo_kwargs
 )
 
 endif

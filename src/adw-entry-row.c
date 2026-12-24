@@ -126,10 +126,6 @@ empty_animation_value_cb (double       value,
   priv->empty_progress = value;
 
   gtk_widget_queue_allocate (priv->editable_area);
-
-  gtk_widget_set_opacity (priv->text, value);
-  gtk_widget_set_opacity (priv->title, value);
-  gtk_widget_set_opacity (priv->empty_title, 1 - value);
 }
 
 static gboolean
@@ -216,6 +212,7 @@ pressed_cb (GtkGesture  *gesture,
 
   if (picked != GTK_WIDGET (self) &&
       picked != priv->header &&
+      picked != priv->editable_area &&
       picked != priv->indicator &&
       picked != GTK_WIDGET (priv->prefixes) &&
       picked != GTK_WIDGET (priv->suffixes)) {
@@ -251,10 +248,20 @@ text_activated_cb (AdwEntryRow *self)
   if (gtk_widget_get_child_visible (priv->apply_button)) {
     apply_button_clicked_cb (self);
   } else {
+    const char *action_name;
+
     if (priv->activates_default)
       gtk_widget_activate_default (GTK_WIDGET (self));
 
     g_signal_emit (self, signals[SIGNAL_ENTRY_ACTIVATED], 0);
+
+    action_name = gtk_actionable_get_action_name (GTK_ACTIONABLE (self));
+
+    if (action_name) {
+      GVariant *target = gtk_actionable_get_action_target_value (GTK_ACTIONABLE (self));
+
+      gtk_widget_activate_action_variant (GTK_WIDGET (self), action_name, target);
+    }
   }
 }
 
@@ -382,8 +389,8 @@ allocate_editable_area (GtkWidget *widget,
     transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (width, 0));
   transform = gsk_transform_scale (transform, empty_scale, empty_scale);
   if (is_rtl)
-    transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (-width, 0));
-  gtk_widget_allocate (priv->empty_title, width, empty_height, -1, transform);
+    transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (icon_width - width, 0));
+  gtk_widget_allocate (priv->empty_title, width - icon_width, empty_height, -1, transform);
 
   transform = gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (0, title_offset));
   if (is_rtl)
@@ -410,6 +417,27 @@ allocate_editable_area (GtkWidget *widget,
     gtk_widget_allocate (priv->indicator, icon_width, height, -1, gsk_transform_ref (transform));
     gtk_widget_allocate (priv->apply_button, icon_width, height, -1, transform);
   }
+}
+
+static void
+snapshot_editable_area (GtkWidget   *widget,
+                        GtkSnapshot *snapshot)
+{
+  AdwEntryRow *self = g_object_get_data (G_OBJECT (widget), "row");
+  AdwEntryRowPrivate *priv = adw_entry_row_get_instance_private (self);
+
+  gtk_widget_snapshot_child (widget, priv->indicator, snapshot);
+  gtk_widget_snapshot_child (widget, priv->apply_button, snapshot);
+  gtk_widget_snapshot_child (widget, priv->edit_icon, snapshot);
+
+  gtk_snapshot_push_cross_fade (snapshot, 1 - priv->empty_progress);
+
+  gtk_widget_snapshot_child (widget, priv->title, snapshot);
+  gtk_widget_snapshot_child (widget, priv->text, snapshot);
+  gtk_snapshot_pop (snapshot);
+
+  gtk_widget_snapshot_child (widget, priv->empty_title, snapshot);
+  gtk_snapshot_pop (snapshot);
 }
 
 static gboolean
@@ -638,7 +666,7 @@ adw_entry_row_class_init (AdwEntryRowClass *klass)
   props[PROP_TEXT_LENGTH] =
     g_param_spec_uint ("text-length", NULL, NULL,
                        0, G_MAXUINT16, 0,
-                       G_PARAM_READABLE);
+                       G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
   /**
    * AdwEntryRow:max-length:
@@ -651,7 +679,7 @@ adw_entry_row_class_init (AdwEntryRowClass *klass)
     g_param_spec_int ("max-length", NULL, NULL,
                       0, GTK_ENTRY_BUFFER_MAX_SIZE,
                       0,
-                      G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY);
+                      G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
   g_object_class_install_properties (object_class, PROP_LAST_PROP, props);
 
@@ -739,6 +767,7 @@ adw_entry_row_init (AdwEntryRow *self)
   adw_gizmo_set_measure_func (ADW_GIZMO (priv->editable_area), (AdwGizmoMeasureFunc) measure_editable_area);
   adw_gizmo_set_allocate_func (ADW_GIZMO (priv->editable_area), (AdwGizmoAllocateFunc) allocate_editable_area);
   adw_gizmo_set_focus_func (ADW_GIZMO (priv->editable_area), (AdwGizmoFocusFunc) adw_widget_focus_child);
+  adw_gizmo_set_snapshot_func (ADW_GIZMO (priv->editable_area), (AdwGizmoSnapshotFunc) snapshot_editable_area);
 
   g_object_set_data (G_OBJECT (priv->editable_area), "row", self);
 
@@ -751,6 +780,8 @@ adw_entry_row_init (AdwEntryRow *self)
   priv->empty_animation =
     adw_timed_animation_new (GTK_WIDGET (self), 0, 0,
                              EMPTY_ANIMATION_DURATION, target);
+
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (priv->empty_animation), ADW_EASE);
 
   g_signal_group_connect_swapped (priv->buffer_signals, "notify::length",
                                   G_CALLBACK (on_length_changed), self);
@@ -769,11 +800,8 @@ adw_entry_row_buildable_add_child (GtkBuildable *buildable,
                                    const char   *type)
 {
   AdwEntryRow *self = ADW_ENTRY_ROW (buildable);
-  AdwEntryRowPrivate *priv = adw_entry_row_get_instance_private (self);
 
-  if (!priv->header)
-    parent_buildable_iface->add_child (buildable, builder, child, type);
-  else if (g_strcmp0 (type, "prefix") == 0)
+  if (g_strcmp0 (type, "prefix") == 0)
     adw_entry_row_add_prefix (self, GTK_WIDGET (child));
   else if (g_strcmp0 (type, "suffix") == 0)
     adw_entry_row_add_suffix (self, GTK_WIDGET (child));

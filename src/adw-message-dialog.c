@@ -146,7 +146,7 @@
  *
  * ## Accessibility
  *
- * `AdwMessageDialog` uses the `GTK_ACCESSIBLE_ROLE_DIALOG` role.
+ * `AdwMessageDialog` uses the [enum@Gtk.AccessibleRole.dialog] role.
  *
  * Since: 1.2
  * Deprecated: 1.6: Use [class@AlertDialog].
@@ -188,7 +188,7 @@ typedef struct
   gboolean body_use_markup;
   GtkWidget *child;
 
-  GList *responses;
+  GPtrArray *responses;
   GHashTable *id_to_response;
   GQuark default_response;
   GQuark close_response;
@@ -200,6 +200,8 @@ typedef struct
   int parent_height;
 
   guint parent_state_idle_id;
+
+  GBinding *child_visible_binding;
 } AdwMessageDialogPrivate;
 
 static void adw_message_dialog_buildable_init (GtkBuildableIface *iface);
@@ -406,20 +408,27 @@ parent_changed_cb (AdwMessageDialog *self)
   set_parent (self, transient_for);
 }
 
-static void
-button_clicked_cb (ResponseInfo *info)
+
+static inline void
+emit_response (AdwMessageDialog *self, GQuark response)
 {
-  AdwMessageDialog *self = info->dialog;
   AdwMessageDialogPrivate *priv = adw_message_dialog_get_instance_private (self);
 
   g_object_ref (self);
   priv->block_close_response = TRUE;
 
   gtk_window_close (GTK_WINDOW (self));
-  g_signal_emit (self, signals[SIGNAL_RESPONSE], info->id, g_quark_to_string (info->id));
+  g_signal_emit (self, signals[SIGNAL_RESPONSE], response, g_quark_to_string (response));
 
   priv->block_close_response = FALSE;
   g_object_unref (self);
+}
+
+
+static void
+button_clicked_cb (ResponseInfo *info)
+{
+  emit_response (info->dialog, info->id);
 }
 
 static GtkWidget *
@@ -505,10 +514,10 @@ adw_message_dialog_map (GtkWidget *widget)
   focus = gtk_window_get_focus (GTK_WINDOW (self));
   if (!focus) {
     GtkWidget *first_focus = NULL;
-    GList *l;
+    guint i;
 
     do {
-      g_signal_emit_by_name (self, "move_focus", GTK_DIR_TAB_FORWARD);
+      g_signal_emit_by_name (self, "move-focus", GTK_DIR_TAB_FORWARD);
 
       focus = gtk_window_get_focus (GTK_WINDOW (self));
       if (GTK_IS_LABEL (focus) &&
@@ -525,8 +534,8 @@ adw_message_dialog_map (GtkWidget *widget)
     } while (TRUE);
 
     default_widget = gtk_window_get_default_widget (GTK_WINDOW (self));
-    for (l = priv->responses; l; l = l->next) {
-      ResponseInfo *response = l->data;
+    for (i = 0; i < priv->responses->len; i++) {
+      ResponseInfo *response = g_ptr_array_index (priv->responses, i);
 
       if ((focus == NULL || response->button == focus) &&
            response->button != default_widget &&
@@ -555,7 +564,7 @@ measure_heading (GtkWidget      *widget,
 {
   AdwMessageDialog *self = ADW_MESSAGE_DIALOG (gtk_widget_get_root (widget));
   AdwMessageDialogPrivate *priv = adw_message_dialog_get_instance_private (self);
-  int large_min, large_nat, small_min, small_nat;
+  int large_min, large_nat, small_min, small_nat, for_size_large_label;
 
   if (gtk_widget_has_css_class (GTK_WIDGET (self), "short")) {
     gtk_widget_measure (priv->heading_label_small, orientation, for_size,
@@ -569,7 +578,14 @@ measure_heading (GtkWidget      *widget,
     return;
   }
 
-  gtk_widget_measure (priv->heading_label, orientation, for_size,
+  if (orientation == GTK_ORIENTATION_HORIZONTAL) {
+    gtk_widget_measure (priv->heading_label, GTK_ORIENTATION_HORIZONTAL, -1,
+                        &for_size_large_label, NULL, NULL, NULL);
+  } else {
+    for_size_large_label = -1;
+  }
+
+  gtk_widget_measure (priv->heading_label, orientation, for_size_large_label,
                       &large_min, &large_nat, NULL, NULL);
   gtk_widget_measure (priv->heading_label_small, orientation, for_size,
                       &small_min, &small_nat, NULL, NULL);
@@ -645,14 +661,14 @@ measure_responses_do (AdwMessageDialog *self,
                       int              *natural)
 {
   AdwMessageDialogPrivate *priv = adw_message_dialog_get_instance_private (self);
-  GList *l;
+  guint i;
   int min = 0, nat = 0;
   int button_min = 0, button_nat = 0;
   int n_buttons = 0;
   gboolean horiz = (orientation == GTK_ORIENTATION_HORIZONTAL);
 
-  for (l = priv->responses; l; l = l->next) {
-    ResponseInfo *response = l->data;
+  for (i = 0; i < priv->responses->len; i++) {
+    ResponseInfo *response = g_ptr_array_index (priv->responses, i);
     int child_min, child_nat;
 
     gtk_widget_measure (response->button, orientation, -1,
@@ -670,7 +686,7 @@ measure_responses_do (AdwMessageDialog *self,
       nat += child_nat;
     }
 
-    if (horiz != compact && l->next) {
+    if (horiz != compact && i + 1 < priv->responses->len) {
       min += BUTTON_SPACING;
       nat += BUTTON_SPACING;
     }
@@ -748,10 +764,10 @@ allocate_responses (GtkWidget *widget,
 
   if (compact) {
     int pos = height;
-    GList *l;
+    guint i;
 
-    for (l = priv->responses; l; l = l->next) {
-      ResponseInfo *response = l->data;
+    for (i = 0; i < priv->responses->len; i++) {
+      ResponseInfo *response = g_ptr_array_index (priv->responses, i);
       int child_height;
 
       gtk_widget_measure (response->button, GTK_ORIENTATION_VERTICAL, -1,
@@ -767,13 +783,13 @@ allocate_responses (GtkWidget *widget,
   } else {
     gboolean is_rtl = gtk_widget_get_direction (widget) == GTK_TEXT_DIR_RTL;
     int pos = is_rtl ? width : 0;
-    int n_buttons = g_list_length (priv->responses);
+    int n_buttons = priv->responses->len;
     int total_width = width - BUTTON_SPACING * MAX (0, (n_buttons - 1));
     int button_width = (int) ceil ((double) total_width / n_buttons);
-    GList *l;
+    guint i;
 
-    for (l = priv->responses; l; l = l->next) {
-      ResponseInfo *response = l->data;
+    for (i = 0; i < priv->responses->len; i++) {
+      ResponseInfo *response = g_ptr_array_index (priv->responses, i);
 
       button_width = MIN (button_width, total_width);
 
@@ -957,11 +973,7 @@ adw_message_dialog_dispose (GObject *object)
 
   priv->child = NULL;
 
-  if (priv->responses) {
-    g_list_free_full (priv->responses, (GDestroyNotify) response_info_free);
-    priv->responses = NULL;
-  }
-
+  g_clear_pointer (&priv->responses, g_ptr_array_unref);
   g_clear_pointer (&priv->id_to_response, g_hash_table_unref);
 
   G_OBJECT_CLASS (adw_message_dialog_parent_class)->dispose (object);
@@ -1072,10 +1084,13 @@ adw_message_dialog_class_init (AdwMessageDialogClass *klass)
    *
    * The response ID of the default response.
    *
-   * If set, pressing <kbd>Enter</kbd> will activate the corresponding button.
+   * The button corresponding to this response will be set as the default widget
+   * of the dialog.
    *
-   * If set to `NULL` or a non-existent response ID, pressing <kbd>Enter</kbd>
-   * will do nothing.
+   * If not set, the default widget will not be set, and the last added response
+   * will be focused by default.
+   *
+   * See [property@Gtk.Window:default-widget].
    *
    * Since: 1.2
    * Deprecated: 1.6: Use [class@AlertDialog].
@@ -1149,7 +1164,7 @@ adw_message_dialog_class_init (AdwMessageDialogClass *klass)
   gtk_widget_class_bind_template_child_private (widget_class, AdwMessageDialog, message_area);
   gtk_widget_class_bind_template_child_private (widget_class, AdwMessageDialog, response_area);
 
-  gtk_widget_class_add_binding_action (widget_class, GDK_KEY_Escape, 0, "window.close", NULL);
+  gtk_widget_class_add_binding_action (widget_class, GDK_KEY_Escape, GDK_NO_MODIFIER_MASK, "window.close", NULL);
 
   gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_DIALOG);
 
@@ -1171,6 +1186,7 @@ adw_message_dialog_init (AdwMessageDialog *self)
   priv->body = g_strdup ("");
   priv->parent_width = -1;
   priv->parent_height = -1;
+  priv->responses = g_ptr_array_new_full (0, (GDestroyNotify) response_info_free);
   priv->id_to_response = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
 
   gtk_widget_init_template (GTK_WIDGET (self));
@@ -1413,10 +1429,12 @@ adw_message_dialog_buildable_add_child (GtkBuildable *buildable,
 {
   AdwMessageDialog *self = ADW_MESSAGE_DIALOG (buildable);
 
-  if (GTK_IS_WIDGET (child))
+  if (GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "extra-child");
     adw_message_dialog_set_extra_child (self, GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -1947,17 +1965,27 @@ adw_message_dialog_set_extra_child (AdwMessageDialog *self,
   g_return_if_fail (ADW_IS_MESSAGE_DIALOG (self));
   g_return_if_fail (child == NULL || GTK_IS_WIDGET (child));
 
-  if (child)
-    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
-
   priv = adw_message_dialog_get_instance_private (self);
 
   if (child == priv->child)
     return;
 
+  if (child)
+    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
+
+  g_clear_pointer (&priv->child_visible_binding, g_binding_unbind);
+
   priv->child = child;
   adw_bin_set_child (ADW_BIN (priv->child_bin), child);
-  gtk_widget_set_visible (priv->child_bin, child != NULL);
+
+  if (child) {
+    priv->child_visible_binding =
+      g_object_bind_property (child, "visible",
+                              priv->child_bin, "visible",
+                              G_BINDING_SYNC_CREATE);
+  } else {
+    gtk_widget_set_visible (priv->child_bin, FALSE);
+  }
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_EXTRA_CHILD]);
 }
@@ -2019,7 +2047,7 @@ adw_message_dialog_add_response (AdwMessageDialog *self,
   info->button = create_response_button (self, info);
   gtk_widget_set_parent (info->button, priv->response_area);
 
-  priv->responses = g_list_append (priv->responses, info);
+  g_ptr_array_add (priv->responses, info);
   g_hash_table_insert (priv->id_to_response, g_strdup (id), info);
 
   if (priv->default_response == info->id)
@@ -2117,10 +2145,8 @@ adw_message_dialog_remove_response (AdwMessageDialog *self,
 
   gtk_widget_unparent (info->button);
 
-  priv->responses = g_list_remove (priv->responses, info);
+  g_ptr_array_remove (priv->responses, info);
   g_hash_table_remove (priv->id_to_response, id);
-
-  response_info_free (info);
 }
 
 /**
@@ -2227,14 +2253,15 @@ adw_message_dialog_get_response_appearance (AdwMessageDialog *self,
  *   <img src="message-dialog-appearance.png" alt="message-dialog-appearance">
  * </picture>
  *
- * Use `ADW_RESPONSE_SUGGESTED` to mark important responses such as the
- * affirmative action, like the Save button in the example.
+ * Use [enum@Adw.ResponseAppearance.suggested] to mark important responses such
+ * as the affirmative action, like the Save button in the example.
  *
- * Use `ADW_RESPONSE_DESTRUCTIVE` to draw attention to the potentially damaging
- * consequences of using @response. This appearance acts as a warning to the
- * user. The Discard button in the example is using this appearance.
+ * Use [enum@Adw.ResponseAppearance.destructive] to draw attention to the
+ * potentially damaging consequences of using @response. This appearance acts as
+ * a warning to the user. The Discard button in the example is using this
+ * appearance.
  *
- * The default appearance is `ADW_RESPONSE_DEFAULT`.
+ * The default appearance is [enum@Adw.ResponseAppearance.default].
  *
  * Negative responses like Cancel or Close should use the default appearance.
  *
@@ -2377,10 +2404,13 @@ adw_message_dialog_get_default_response (AdwMessageDialog *self)
  *
  * Sets the ID of the default response of @self.
  *
- * If set, pressing <kbd>Enter</kbd> will activate the corresponding button.
+ * The button corresponding to this response will be set as the default widget
+ * of @self.
  *
- * If set to `NULL` or to a non-existent response ID, pressing <kbd>Enter</kbd>
- * will do nothing.
+ * If not set, the default widget will not be set, and the last added response
+ * will be focused by default.
+ *
+ * See [property@Gtk.Window:default-widget].
  *
  * Since: 1.2
  * Deprecated: 1.6: Use [class@AlertDialog].
@@ -2542,8 +2572,9 @@ choose_cancelled_cb (GCancellable *cancellable,
                      GTask        *task)
 {
   AdwMessageDialog *self = g_task_get_source_object (task);
+  AdwMessageDialogPrivate *priv = adw_message_dialog_get_instance_private (self);
 
-  choose_response_cb (self, adw_message_dialog_get_close_response (self), task);
+  emit_response (self, priv->close_response);
 }
 
 /**
@@ -2605,4 +2636,3 @@ adw_message_dialog_choose_finish (AdwMessageDialog *self,
 
   return g_quark_to_string (id);
 }
-

@@ -9,6 +9,7 @@
 
 #include "adw-split-button.h"
 
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-marshalers.h"
 #include "adw-widget-utils-private.h"
 
@@ -61,7 +62,7 @@
  *
  * ## Accessibility
  *
- * `AdwSplitButton` uses the `GTK_ACCESSIBLE_ROLE_GROUP` role.
+ * `AdwSplitButton` uses the [enum@Gtk.AccessibleRole.group] role.
  */
 
 enum {
@@ -411,7 +412,7 @@ adw_split_button_class_init (AdwSplitButtonClass *klass)
    * If the does not fit in the available space in the given direction, GTK will
    * try its best to keep it inside the screen and fully visible.
    *
-   * If you pass `GTK_ARROW_NONE`, it's equivalent to `GTK_ARROW_DOWN`.
+   * [enum@Gtk.ArrowType.none] behaves same as [enum@Gtk.ArrowType.down].
    */
   props[PROP_DIRECTION] =
     g_param_spec_enum ("direction", NULL, NULL,
@@ -527,6 +528,7 @@ adw_split_button_init (AdwSplitButton *self)
 
   self->menu_button = gtk_menu_button_new ();
   gtk_widget_set_parent (self->menu_button, GTK_WIDGET (self));
+  /* Translators: default tooltip of a split button's dropdown */
   gtk_widget_set_tooltip_text (self->menu_button, _("More Options"));
 
   /* FIXME: This is iffy, but we don't have any other way to do it */
@@ -598,12 +600,15 @@ adw_split_button_buildable_add_child (GtkBuildable *buildable,
                                       GObject      *child,
                                       const char   *type)
 {
-  if (GTK_IS_POPOVER (child))
+  if (GTK_IS_POPOVER (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "popover");
     adw_split_button_set_popover (ADW_SPLIT_BUTTON (buildable), GTK_POPOVER (child));
-  else if (GTK_IS_WIDGET (child))
+  } else if (GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "child");
     adw_split_button_set_child (ADW_SPLIT_BUTTON (buildable), GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -798,11 +803,11 @@ adw_split_button_set_child (AdwSplitButton *self,
   g_return_if_fail (ADW_IS_SPLIT_BUTTON (self));
   g_return_if_fail (child == NULL || GTK_IS_WIDGET (child));
 
-  if (child)
-    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
-
   if (child == adw_split_button_get_child (self))
     return;
+
+  if (child)
+    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
 
   g_object_freeze_notify (G_OBJECT (self));
   if (adw_split_button_get_label (self))
@@ -978,7 +983,7 @@ adw_split_button_get_direction (AdwSplitButton *self)
  * If the does not fit in the available space in the given direction, GTK will
  * try its best to keep it inside the screen and fully visible.
  *
- * If you pass `GTK_ARROW_NONE`, it's equivalent to `GTK_ARROW_DOWN`.
+ * [enum@Gtk.ArrowType.none] behaves same as [enum@Gtk.ArrowType.down].
  */
 void
 adw_split_button_set_direction (AdwSplitButton *self,
@@ -1038,10 +1043,12 @@ adw_split_button_set_dropdown_tooltip (AdwSplitButton *self,
 
   self->has_dropdown_tooltip = tooltip && *tooltip;
 
-  if (self->has_dropdown_tooltip)
+  if (self->has_dropdown_tooltip) {
     gtk_widget_set_tooltip_markup (self->menu_button, tooltip);
-  else
+  } else {
+    /* Translators: default tooltip of a split button's dropdown */
     gtk_widget_set_tooltip_text (self->menu_button, _("More Options"));
+  }
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_DROPDOWN_TOOLTIP]);
 }

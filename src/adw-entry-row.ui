@@ -42,7 +42,7 @@
                 <property name="can-target">False</property>
                 <style>
                   <class name="title"/>
-                  <class name="dim-label"/>
+                  <class name="dimmed"/>
                 </style>
               </object>
             </child>
@@ -51,7 +51,6 @@
                 <property name="ellipsize">end</property>
                 <property name="halign">start</property>
                 <property name="xalign">0</property>
-                <property name="opacity">0</property>
                 <property name="label" bind-source="AdwEntryRow" bind-property="title" bind-flags="sync-create"/>
                 <property name="mnemonic-widget">AdwEntryRow</property>
                 <property name="use-markup" bind-source="AdwEntryRow" bind-property="use-markup" bind-flags="sync-create"/>
@@ -68,7 +67,6 @@
                 <property name="hexpand">True</property>
                 <property name="vexpand">True</property>
                 <property name="max-length">0</property>
-                <property name="opacity">0</property>
                 <property name="valign">baseline-fill</property>
                 <property name="accessible-role">text-box</property>
                 <accessibility>
@@ -93,6 +91,7 @@
               <object class="GtkButton" id="apply_button">
                 <property name="valign">center</property>
                 <property name="icon-name">adw-entry-apply-symbolic</property>
+                <!-- Translators: tooltip of the apply button in entry row -->
                 <property name="tooltip-text" translatable="yes">Apply</property>
                 <property name="focus-on-click">False</property>
                 <signal name="clicked" handler="apply_button_clicked_cb" swapped="yes"/>
@@ -107,7 +106,7 @@
               <object class="GtkImage" id="edit_icon">
                 <property name="valign">center</property>
                 <property name="can-target">False</property>
-                <property name="icon-name">document-edit-symbolic</property>
+                <property name="icon-name">adw-entry-edit-symbolic</property>
                 <property name="accessible-role">presentation</property>
                 <style>
                   <class name="edit-icon"/>

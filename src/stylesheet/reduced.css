@@ -1,5 +1,5 @@
 /* SplashOS: "Reduced Graphics" (com.splashos.desktop reduced-graphics), on
- * top of base.css: the glass surfaces of widgets/_splashos.scss in solid
+ * top of gtk.css: the glass surfaces of widgets/_splashos.scss in solid
  * colors. The compositor blurs nothing then, and what is behind a solid
  * window is not drawn at all. */
 

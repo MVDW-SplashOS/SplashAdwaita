@@ -8,6 +8,8 @@
 
 #include "adw-preferences-group-private.h"
 
+#include "adw-css-class-binding.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-preferences-row.h"
 #include "adw-widget-utils-private.h"
 
@@ -49,7 +51,7 @@
  *
  * ## Accessibility
  *
- * `AdwPreferencesGroup` uses the `GTK_ACCESSIBLE_ROLE_GROUP` role.
+ * `AdwPreferencesGroup` uses the [enum@Gtk.AccessibleRole.group] role.
  */
 
 typedef struct
@@ -61,6 +63,7 @@ typedef struct
   GtkLabel *title;
   GtkBox *header_box;
   GtkWidget *header_suffix;
+  gboolean separate_rows;
 
   GListModel *rows;
 } AdwPreferencesGroupPrivate;
@@ -153,28 +156,13 @@ update_header_visibility (AdwPreferencesGroup *self)
 }
 
 static gboolean
-listbox_keynav_failed_cb (AdwPreferencesGroup *self,
-                          GtkDirectionType     direction)
-{
-  GtkWidget *toplevel = GTK_WIDGET (gtk_widget_get_root (GTK_WIDGET (self)));
-
-  if (!toplevel)
-    return FALSE;
-
-  if (direction != GTK_DIR_UP && direction != GTK_DIR_DOWN)
-    return FALSE;
-
-  return gtk_widget_child_focus (toplevel, direction == GTK_DIR_UP ?
-                                 GTK_DIR_TAB_BACKWARD : GTK_DIR_TAB_FORWARD);
-}
-
-static gboolean
 row_has_title (AdwPreferencesRow *row,
                gpointer           user_data)
 {
   const char *title;
 
-  g_assert (ADW_IS_PREFERENCES_ROW (row));
+  if (!ADW_IS_PREFERENCES_ROW (row))
+    return false;
 
   if (!gtk_widget_get_visible (GTK_WIDGET (row)))
     return FALSE;
@@ -325,7 +313,7 @@ adw_preferences_group_class_init (AdwPreferencesGroupClass *klass)
   gtk_widget_class_bind_template_child_private (widget_class, AdwPreferencesGroup, listbox_box);
   gtk_widget_class_bind_template_child_private (widget_class, AdwPreferencesGroup, title);
   gtk_widget_class_bind_template_child_private (widget_class, AdwPreferencesGroup, header_box);
-  gtk_widget_class_bind_template_callback (widget_class, listbox_keynav_failed_cb);
+  gtk_widget_class_bind_template_callback (widget_class, adw_widget_on_vertical_keynav_failed);
 
   gtk_widget_class_set_css_name (widget_class, "preferencesgroup");
   gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_GROUP);
@@ -349,6 +337,13 @@ adw_preferences_group_init (AdwPreferencesGroup *self)
   g_signal_connect_object (priv->rows, "items-changed",
                            G_CALLBACK (update_listbox_visibility), self,
                            G_CONNECT_SWAPPED);
+
+  adw_bind_property_to_css_class (self, "separate-rows",
+                                  GTK_WIDGET (priv->listbox), "boxed-list-separate",
+                                  G_BINDING_SYNC_CREATE);
+  adw_bind_property_to_css_class (self, "separate-rows",
+                                  GTK_WIDGET (priv->listbox), "boxed-list",
+                                  G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
 }
 
 static void
@@ -360,12 +355,14 @@ adw_preferences_group_buildable_add_child (GtkBuildable *buildable,
   AdwPreferencesGroup *self = ADW_PREFERENCES_GROUP (buildable);
   AdwPreferencesGroupPrivate *priv = adw_preferences_group_get_instance_private (self);
 
-  if (g_strcmp0 (type, "header-suffix") == 0 && GTK_IS_WIDGET (child))
+  if (g_strcmp0 (type, "header-suffix") == 0 && GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "header-suffix", "header-suffix");
     adw_preferences_group_set_header_suffix (self, GTK_WIDGET (child));
-  else if (priv->box && GTK_IS_WIDGET (child))
+  } else if (priv->box && GTK_IS_WIDGET (child)) {
     adw_preferences_group_add (self, GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -407,7 +404,7 @@ adw_preferences_group_add (AdwPreferencesGroup *self,
 
   priv = adw_preferences_group_get_instance_private (self);
 
-  if (ADW_IS_PREFERENCES_ROW (child))
+  if (GTK_IS_LIST_BOX_ROW (child))
     gtk_list_box_append (priv->listbox, child);
   else
     gtk_box_append (priv->listbox_box, child);
@@ -443,6 +440,32 @@ adw_preferences_group_remove (AdwPreferencesGroup *self,
 }
 
 /**
+ * adw_preferences_group_get_row:
+ * @self: a preferences group
+ * @index: a row index
+ *
+ * Gets the row at @index.
+ *
+ * Can return `NULL` if @index is larger than the number of rows in the group.
+ *
+ * Returns: (transfer none) (nullable): the row at @index
+ *
+ * Since: 1.8
+ */
+GtkWidget *
+adw_preferences_group_get_row (AdwPreferencesGroup *self,
+                               guint                index)
+{
+  AdwPreferencesGroupPrivate *priv;
+
+  g_return_val_if_fail (ADW_IS_PREFERENCES_GROUP (self), NULL);
+
+  priv = adw_preferences_group_get_instance_private (self);
+
+  return GTK_WIDGET (gtk_list_box_get_row_at_index (priv->listbox, index));
+}
+
+/**
  * adw_preferences_group_get_title:
  * @self: a preferences group
  *
@@ -459,7 +482,7 @@ adw_preferences_group_get_title (AdwPreferencesGroup *self)
 
   priv = adw_preferences_group_get_instance_private (self);
 
-  return gtk_label_get_text (priv->title);
+  return gtk_label_get_label (priv->title);
 }
 
 /**
@@ -482,7 +505,7 @@ adw_preferences_group_set_title (AdwPreferencesGroup *self,
   if (g_strcmp0 (gtk_label_get_label (priv->title), title) == 0)
     return;
 
-  gtk_label_set_label (priv->title, title);
+  gtk_label_set_label (priv->title, title ? title : "");
   update_title_visibility (self);
   update_header_visibility (self);
 
@@ -506,7 +529,7 @@ adw_preferences_group_get_description (AdwPreferencesGroup *self)
 
   priv = adw_preferences_group_get_instance_private (self);
 
-  return gtk_label_get_text (priv->description);
+  return gtk_label_get_label (priv->description);
 }
 
 /**
@@ -580,13 +603,13 @@ adw_preferences_group_set_header_suffix (AdwPreferencesGroup *self,
   g_return_if_fail (ADW_IS_PREFERENCES_GROUP (self));
   g_return_if_fail (suffix == NULL || GTK_IS_WIDGET (suffix));
 
-  if (suffix)
-    g_return_if_fail (gtk_widget_get_parent (suffix) == NULL);
-
   priv = adw_preferences_group_get_instance_private (self);
 
   if (suffix == priv->header_suffix)
     return;
+
+  if (suffix)
+    g_return_if_fail (gtk_widget_get_parent (suffix) == NULL);
 
   if (priv->header_suffix)
     gtk_box_remove (priv->header_box, priv->header_suffix);
@@ -620,7 +643,7 @@ adw_preferences_group_get_separate_rows (AdwPreferencesGroup *self)
 
   priv = adw_preferences_group_get_instance_private (self);
 
-  return gtk_widget_has_css_class (GTK_WIDGET (priv->listbox), "boxed-list-separate");
+  return priv->separate_rows;
 }
 
 /**
@@ -648,18 +671,45 @@ adw_preferences_group_set_separate_rows (AdwPreferencesGroup *self,
 
   separate_rows = !!separate_rows;
 
-  if (separate_rows == adw_preferences_group_get_separate_rows (self))
+  if (separate_rows == priv->separate_rows)
     return;
 
-  if (separate_rows) {
-    gtk_widget_add_css_class (GTK_WIDGET (priv->listbox), "boxed-list-separate");
-    gtk_widget_remove_css_class (GTK_WIDGET (priv->listbox), "boxed-list");
-  } else {
-    gtk_widget_add_css_class (GTK_WIDGET (priv->listbox), "boxed-list");
-    gtk_widget_remove_css_class (GTK_WIDGET (priv->listbox), "boxed-list-separate");
-  }
+  priv->separate_rows = separate_rows;
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SEPARATE_ROWS]);
+}
+
+/**
+ * adw_preferences_group_bind_model:
+ * @self: a preferences group
+ * @model: (nullable): a list model to bind
+ * @create_row_func: (nullable) (scope notified) (closure user_data) (destroy user_data_free_func):
+ *   a function creating a row for each item, or `NULL` in case @model is `NULL`
+ * @user_data: user data passed to @create_row_func
+ * @user_data_free_func: function for freeing @user_data
+ *
+ * Binds @model to @self.
+ *
+ * See [method@Gtk.ListBox.bind_model].
+ *
+ * Since: 1.8
+ */
+void
+adw_preferences_group_bind_model (AdwPreferencesGroup        *self,
+                                  GListModel                 *model,
+                                  GtkListBoxCreateWidgetFunc  create_row_func,
+                                  gpointer                    user_data,
+                                  GDestroyNotify              user_data_free_func)
+{
+  AdwPreferencesGroupPrivate *priv;
+
+  g_return_if_fail (ADW_IS_PREFERENCES_GROUP (self));
+  g_return_if_fail (model == NULL || G_IS_LIST_MODEL (model));
+  g_return_if_fail (model == NULL || create_row_func != NULL);
+
+  priv = adw_preferences_group_get_instance_private (self);
+
+  gtk_list_box_bind_model (priv->listbox, model, create_row_func, user_data, user_data_free_func);
 }
 
 /**
@@ -689,4 +739,3 @@ adw_preferences_group_get_rows (AdwPreferencesGroup *self)
 
   return model;
 }
-

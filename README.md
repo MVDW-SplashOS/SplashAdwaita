@@ -1,7 +1,7 @@
 # SplashAdwaita
 
 The SplashOS libadwaita: upstream [libadwaita](https://gitlab.gnome.org/GNOME/libadwaita)
-1.6.2 with the SplashOS desktop's look built in, so the shell, the login
+1.10.0 with the SplashOS desktop's look built in, so the shell, the login
 screen and apps get it from the platform library instead of each carrying
 its own CSS. It installs as `libadwaita-1` with the same soname and API: a
 drop-in replacement, existing apps and the Rust `libadwaita` crate work
@@ -15,7 +15,7 @@ desktop (panel, menus, notifications, on-screen display) are **frosted**
 neutral graphite with one hairline and a soft shadow; what is touched is a
 flat white **fill** at 12 / 18 / 26% (rest, hover, pressed). No sheens, bevels
 or tints: color comes from the wallpaper and the accent. Window colors
-(`_defaults.scss`) are neutral as well.
+(`_colors.scss`) are neutral as well.
 
 The compositor blurs behind a surface by its opacity (Wayfire's `blur` plugin,
 patched in BuildScripts, set up in SplashShell's `data/wayfire.ini`): below
@@ -93,8 +93,8 @@ from SCSS at build time, which needs `sassc` (meson falls back to the
     ninja -C _build
 
 In SplashOS it is the `splash_adwaita` package (BuildScripts) of the
-desktop-splash edition, replacing upstream libadwaita 1.6.2; the bootloader
-edition keeps upstream 1.5.6. `.github/workflows/package.yml` publishes the
+desktop-splash edition, replacing upstream libadwaita 1.10.0; the bootloader
+edition keeps the upstream one. `.github/workflows/package.yml` publishes the
 source tarball SourceStream picks up.
 
 To move to a newer libadwaita: extract the new release over this tree, keep
@@ -130,7 +130,7 @@ ninja -C _build install
 For build options see [meson_options.txt](./meson_options.txt). E.g. to enable documentation:
 
 ```sh
-meson setup _build -Dgtk_doc=true
+meson setup _build -Ddocumentation=true
 ninja -C _build
 ```
 
@@ -150,3 +150,4 @@ The documentation can be found online
 ## Getting in Touch
 
 Matrix room: [#libadwaita:gnome.org](https://matrix.to/#/#libadwaita:gnome.org)
+

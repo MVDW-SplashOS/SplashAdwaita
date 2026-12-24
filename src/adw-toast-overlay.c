@@ -11,6 +11,7 @@
 
 #include "adw-animation-util.h"
 #include "adw-easing.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-timed-animation.h"
 #include "adw-toast-private.h"
 #include "adw-toast-widget-private.h"
@@ -35,6 +36,9 @@
  * Much like [class@Gtk.Overlay], `AdwToastOverlay` is a container with a single
  * main child, on top of which it can display a [class@Toast], overlaid.
  * Toasts can be shown with [method@ToastOverlay.add_toast].
+ *
+ * Use [method@ToastOverlay.dismiss_all] to dismiss all toasts at once, or
+ * [method@Toast.dismiss] to dismiss a single toast.
  *
  * See [class@Toast] for details.
  *
@@ -63,7 +67,7 @@
  *
  * ## Accessibility
  *
- * `AdwToastOverlay` uses the `GTK_ACCESSIBLE_ROLE_TAB_GROUP` role.
+ * `AdwToastOverlay` uses the [enum@Gtk.AccessibleRole.group] role.
  */
 
 typedef struct {
@@ -191,6 +195,8 @@ hide_current_toast (AdwToastOverlay *self)
   info->hide_animation =
     adw_timed_animation_new (GTK_WIDGET (self), 1, 0, HIDE_DURATION, target);
 
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (info->hide_animation), ADW_EASE);
+
   g_signal_connect_swapped (info->hide_animation, "done",
                             G_CALLBACK (hide_done_cb), info);
 
@@ -244,7 +250,14 @@ show_toast (AdwToastOverlay *self,
   const char *title, *button_label;
   char *announcement;
 
-  g_assert (!info->widget);
+  if (info->widget) {
+    /* The toast's hide animation is currently playing. Complete it immediately.
+     * hide_done_cb() will clear the widget.
+     */
+    g_assert (info->hide_animation);
+    adw_animation_skip (info->hide_animation);
+    g_assert (!info->widget);
+  }
 
   self->current_toast = info;
 
@@ -259,6 +272,8 @@ show_toast (AdwToastOverlay *self,
                              self->hiding_toasts ? REPLACE_DURATION : SHOW_DURATION,
                              target);
 
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (info->show_animation), ADW_EASE);
+
   info->shown_id = g_signal_connect_swapped (info->show_animation, "done",
                                              G_CALLBACK (show_done_cb), info);
 
@@ -268,14 +283,23 @@ show_toast (AdwToastOverlay *self,
   button_label = adw_toast_get_button_label (info->toast);
 
   if (title && button_label) {
+    /* Translators: an announcement screen reader reads out when a toast with a
+       button appears. The first variable is the toast's title, the second one
+       is the button label. */
     announcement = g_strdup_printf (_("A toast appeared: %s, has a button: %s"),
                                     title, button_label);
   } else if (title && !button_label) {
+    /* Translators: an announcement screen reader reads out when a toast without
+       a button appears. The variable is the toast's title. */
     announcement = g_strdup_printf (_("A toast appeared: %s"), title);
   } else if (!title && button_label) {
+    /* Translators: an announcement screen reader reads out when a toast with a
+       button, but without a title appears. The variable is the button label. */
     announcement = g_strdup_printf (_("A toast appeared, has a button: %s"),
                                     button_label);
   } else {
+    /* Translators: an announcement screen reader reads out when a toast without
+       a button or a title appears. */
     announcement = g_strdup (_("A toast appeared"));
   }
 
@@ -536,7 +560,7 @@ adw_toast_overlay_class_init (AdwToastOverlayClass *klass)
   gtk_widget_class_set_css_name (widget_class, "toastoverlay");
   gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_GROUP);
 
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_Escape, 0, (GtkShortcutFunc) dismiss_cb, NULL);
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_Escape, GDK_NO_MODIFIER_MASK, (GtkShortcutFunc) dismiss_cb, NULL);
 }
 
 static void
@@ -555,12 +579,14 @@ adw_toast_overlay_buildable_add_child (GtkBuildable *buildable,
 {
   AdwToastOverlay *self = ADW_TOAST_OVERLAY (buildable);
 
-  if (!type && GTK_IS_WIDGET (child))
+  if (!type && GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "child");
     adw_toast_overlay_set_child (self, GTK_WIDGET (child));
-  else if (!type && ADW_IS_TOAST (child))
+  } else if (!type && ADW_IS_TOAST (child)) {
     adw_toast_overlay_add_toast (self, g_object_ref (ADW_TOAST (child)));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -614,11 +640,11 @@ adw_toast_overlay_set_child (AdwToastOverlay *self,
   g_return_if_fail (ADW_IS_TOAST_OVERLAY (self));
   g_return_if_fail (child == NULL || GTK_IS_WIDGET (child));
 
-  if (child)
-    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
-
   if (self->child == child)
     return;
+
+  if (child)
+    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
 
   if (self->child)
     gtk_widget_unparent (self->child);
@@ -685,7 +711,7 @@ adw_toast_overlay_add_toast (AdwToastOverlay *self,
   info = g_new0 (ToastInfo, 1);
   info->overlay = self;
   info->toast = toast;
-  info-> dismissed_id =
+  info->dismissed_id =
     g_signal_connect_swapped (info->toast, "dismissed",
                               G_CALLBACK (dismissed_cb), info);
 
@@ -711,4 +737,25 @@ adw_toast_overlay_add_toast (AdwToastOverlay *self,
   default:
     g_assert_not_reached ();
   }
+}
+
+/**
+ * adw_toast_overlay_dismiss_all:
+ * @self: a toast overlay
+ *
+ * Dismisses all displayed toasts.
+ *
+ * Use [method@Toast.dismiss] to dismiss a single toast.
+ *
+ * Since: 1.7
+ */
+void
+adw_toast_overlay_dismiss_all (AdwToastOverlay *self)
+{
+  g_return_if_fail (ADW_IS_TOAST_OVERLAY (self));
+
+  g_queue_clear_full (self->queue, (GDestroyNotify) dismiss_and_free_toast_info);
+
+  if (self->current_toast)
+    adw_toast_dismiss (self->current_toast->toast);
 }

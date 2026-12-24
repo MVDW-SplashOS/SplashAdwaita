@@ -66,13 +66,16 @@
  * ```
  *
  * It's recommended to set [property@ViewSwitcher:policy] to
- * `ADW_VIEW_SWITCHER_POLICY_WIDE` in this case.
+ * [enum@Adw.ViewSwitcherPolicy.wide] in this case.
  *
  * You may have to adjust the breakpoint condition for your specific pages.
  *
  * ## CSS nodes
  *
  * `AdwViewSwitcherBar` has a single CSS node with name` viewswitcherbar`.
+ *
+ * See also: [class@ViewSwitcher], [class@InlineViewSwitcher],
+ * [class@ViewSwitcherSidebar].
  */
 
 enum {

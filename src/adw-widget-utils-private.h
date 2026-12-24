@@ -65,10 +65,23 @@ GtkWidget *adw_widget_get_ancestor (GtkWidget *widget,
                                     gboolean   same_native,
                                     gboolean   same_sheet);
 
+GtkWidget *adw_widget_get_nth_child (GtkWidget *widget,
+                                     guint      index);
+
 gboolean adw_decoration_layout_prefers_start (const char *layout);
 
 /* SplashOS: frosted windows (see adw-widget-utils.c) */
 void adw_widget_frosted_root   (GtkWidget *widget);
 void adw_widget_frosted_unroot (GtkWidget *widget);
+
+char *adw_strip_mnemonic (const char *src);
+
+void adw_ensure_child_allocation_size (GtkWidget     *child,
+                                       GtkAllocation *allocation);
+
+gboolean adw_get_inspector_keybinding_enabled (void);
+
+gboolean adw_widget_on_vertical_keynav_failed (GtkWidget        *widget,
+                                               GtkDirectionType  direction);
 
 G_END_DECLS

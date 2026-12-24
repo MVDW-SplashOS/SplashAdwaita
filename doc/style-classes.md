@@ -68,7 +68,8 @@ Button inside [toolbars and similar widgets](#toolbars) appear flat by default.
 
 It can be used in combination with [`.circular`](#circular) or [`.pill`](#pill).
 
-Can also be used with [class@Gtk.MenuButton] or [class@SplitButton].
+Can also be used with [class@Gtk.MenuButton], [class@SplitButton] or
+[class@Gtk.DropDown].
 
 Can be set via [property@Gtk.Button:has-frame] and
 [property@Gtk.MenuButton:has-frame].
@@ -87,7 +88,8 @@ This style class is only useful inside [toolbars and similar widgets](#toolbars)
 
 It can be used in combination with [`.circular`](#circular) or [`.pill`](#pill).
 
-Can also be used with [class@Gtk.MenuButton] or [class@SplitButton].
+Can also be used with [class@Gtk.MenuButton], [class@SplitButton] or
+[class@Gtk.DropDown].
 
 ## Circular
 
@@ -118,6 +120,33 @@ important standalone buttons, for example, inside a [class@StatusPage].
 It can be used in combination with [`.suggested-action`](#suggested-action),
 [`.destructive-action`](#destructive-action), [`.flat`](#flat),
 [`.raised`](#raised), [`.opaque`](#opaque) or [`.osd`](#overlay-buttons).
+
+# Toggle Groups
+
+The following style classes can be applied to [class@ToggleGroup] or
+[class@InlineViewSwitcher] to change its appearance.
+
+## Flat
+
+<picture>
+  <source srcset="toggle-group-flat-dark.png" media="(prefers-color-scheme: dark)">
+  <img src="toggle-group-flat.png" alt="toggle-group-flat">
+</picture>
+
+The `.flat` style class makes the group look like a series of flat buttons.
+
+It can be used in combination with [`.round`](#round).
+
+## Round
+
+<picture>
+  <source srcset="toggle-group-round-dark.png" media="(prefers-color-scheme: dark)">
+  <img src="toggle-group-round.png" alt="toggle-group-round">
+</picture>
+
+The `.round` style class makes the group, as well as toggles inside it rounded.
+
+It can be used in combination with [`.flat`](#flat_1).
 
 # Linked Controls
 
@@ -179,6 +208,7 @@ The following buttons get flat appearance:
 * Buttons with an icon and a label (using [class@ButtonContent]);
 * Menu buttons containing an arrow;
 * [class@SplitButton];
+* [class@Gtk.DropDown];
 * Any other button with the [`.flat`](#flat) style class.
 
 The following buttons keep default appearance:
@@ -196,7 +226,8 @@ The following buttons keep default appearance:
   [`.opaque`](style-classes.html#opaque) style classes;
 * Buttons with the [`.destructive-action`](style-classes.html#destructive-action)
   style class;
-* Buttons with the [`.raised`](#raised) style class.
+* Buttons with the [`.raised`](#raised) style class;
+* [class@Gtk.DropDown] with the [`.raised`](#raised) style class.
 
 It also ensures 6px margins and spacing between widgets. The
 [`.spacer`](#spacers) style class can be useful to separate groups of widgets.
@@ -218,24 +249,27 @@ The `.spacer` style class can be applied to a [class@Gtk.Separator] to make it
 appear invisible and act as whitespace. This can be useful with [toolbars and
 similar widgets](#toolbars) to separate groups of widgets from each other.
 
-# Dim Labels
+# Dimmed
 
 <picture>
-  <source srcset="dim-label-dark.png" media="(prefers-color-scheme: dark)">
-  <img src="dim-label.png" alt="dim-label">
+  <source srcset="dimmed-dark.png" media="(prefers-color-scheme: dark)">
+  <img src="dimmed.png" alt="dimmed">
 </picture>
 
-The `.dim-label` style class makes the widget it's applied to partially
-transparent.
+The `.dimmed` style class make the widget it's applied to partially transparent.
 
 The opacity changes between regular and high contrast styles and is represented
 by the [`--dim-opacity`](css-variables.html#opacity) variable. Use that variable
 if the style class cannot be used directly.
 
-# Typography Styles
+Since: 1.7
+
+# Typography
 
 These style classes can be applied to any widgets, but are mostly used for
 [class@Gtk.Label] or other widgets that contain them.
+
+## Titles
 
 <picture>
   <source srcset="typography-titles-dark.png" media="(prefers-color-scheme: dark)">
@@ -247,6 +281,8 @@ of title styles, indicating hierarchy. The specific use heavily depends on
 context. Generally, the larger styles are intended to be used in bigger views
 with plenty of whitespace around them.
 
+## Heading
+
 <picture>
   <source srcset="typography-heading-dark.png" media="(prefers-color-scheme: dark)">
   <img src="typography-heading.png" alt="typography-heading">
@@ -255,12 +291,35 @@ with plenty of whitespace around them.
 The `.heading` style class is the standard style for UI headings using the
 default text size, such as window titles or boxed list labels.
 
+## Document
+
+<picture>
+  <source srcset="typography-document-dark.png" media="(prefers-color-scheme: dark)">
+  <img src="typography-document.png" alt="typography-document">
+</picture>
+
+The `.document` style class makes the widget use the
+[document font](css-variables.html#document-font). This increases the font size
+and line height to help make large amounts of text more readable. It should be
+used for the app's main content, such as messages in a chat app. For other long
+text, use `.body` instead.
+
+Since: 1.8
+
+## Body
+
 <picture>
   <source srcset="typography-body-dark.png" media="(prefers-color-scheme: dark)">
   <img src="typography-body.png" alt="typography-body">
 </picture>
 
-The `.body` style class is the default text style.
+The `.body` style class increases line height to make text more readable. It
+should be used for text within the UI, such as descriptions or dialog body, to
+make it more legible. For the main content, use `.document` instead.
+
+Avoid using `.body` for non-wrapping text.
+
+## Captions
 
 <picture>
   <source srcset="typography-captions-dark.png" media="(prefers-color-scheme: dark)">
@@ -271,17 +330,22 @@ The `.caption-heading` and `.caption` style classes make text smaller. They
 are intended to be used to differentiate sub-text which accompanies text in
 the regular body style.
 
+## Monospace
+
 <picture>
   <source srcset="typography-monospace-dark.png" media="(prefers-color-scheme: dark)">
   <img src="typography-monospace.png" alt="typography-monospace">
 </picture>
 
-The `.monospace` style class makes the widget use a monospace font. This can be
-useful when displaying code, logs or shell commands.
+The `.monospace` style class makes the widget use the
+[monospace font](css-variables.html#monospace-font). This can be useful when
+displaying code, logs or shell commands.
 
 For [class@EntryRow], it only makes the editable part monospace, but not title
 or any extra widgets. To make everything in the row monospace, apply
 `.monospace` to the [class@Gtk.ListBox] around the row.
+
+## Numeric
 
 <picture>
   <source srcset="typography-numeric-dark.png" media="(prefers-color-scheme: dark)">
@@ -326,7 +390,7 @@ state.
 
 The `.boxed-list` style class can be applied to a [class@Gtk.ListBox] to make it
 a [boxed list](boxed-lists.html). The list box should have
-[property@Gtk.ListBox:selection-mode] set to `GTK_SELECTION_NONE`.
+[property@Gtk.ListBox:selection-mode] set to [enum@Gtk.SelectionMode.none].
 
 <picture>
   <source srcset="boxed-lists-separate-dark.png" media="(prefers-color-scheme: dark)">
@@ -336,7 +400,7 @@ a [boxed list](boxed-lists.html). The list box should have
 The `.boxed-list-separate` style class is similar to `.boxed-list`, but presents
 each row as a separate card instead of the whole list being a single card with
 separators. The list box should have [property@Gtk.ListBox:selection-mode] set
-to `GTK_SELECTION_NONE`.
+to [enum@Gtk.SelectionMode.none].
 
 <picture>
   <source srcset="cards-dark.png" media="(prefers-color-scheme: dark)">
@@ -558,10 +622,8 @@ backgrounds and can be used in different contexts instead.
 When used with `GtkTextView`, it allows it to e.g. be put into a card while
 following its styles.
 
-::: note
-    When used with `GtkSourceView`, it only changes its background color, but
-    not text color, so the application is responsible for changing its style
-    scheme appropriately.
+:::note
+    The `.inline` style class cannot be used with `GtkSourceView`.
 
 # Undershoot Indicators
 
@@ -668,7 +730,7 @@ The `.large-title` style class makes text large and thin. It's the largest
 style, infrequently used for display headings in greeters or assistants. It
 should only be used in conjunction with large amounts of whitespace.
 
-The [`.title-1`](#typography-styles) style class should be used instead.
+The [`.title-1`](#titles) style class should be used instead.
 
 Deprecated since: 1.2
 
@@ -725,3 +787,22 @@ color, for example:
 ```
 
 Deprecated since: 1.6
+
+## `.dim-label`
+
+<picture>
+  <source srcset="dimmed-dark.png" media="(prefers-color-scheme: dark)">
+  <img src="dimmed.png" alt="dim-label">
+</picture>
+
+The `.dim-label` style class makes the widget it's applied to partially
+transparent.
+
+The opacity changes between regular and high contrast styles and is represented
+by the [`--dim-opacity`](css-variables.html#opacity) variable. Use that variable
+if the style class cannot be used directly.
+
+The [`.dimmed`](#dimmed) style class is completely equivalent to it and should
+be used instead.
+
+Deprecated since: 1.7

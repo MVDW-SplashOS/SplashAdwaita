@@ -15,6 +15,7 @@
 #include "adw-dialog-host-private.h"
 #include "adw-floating-sheet-private.h"
 #include "adw-gizmo-private.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-marshalers.h"
 #include "adw-widget-utils-private.h"
 
@@ -25,8 +26,9 @@
 
 /**
  * AdwDialogPresentationMode:
- * @ADW_DIALOG_AUTO: Switch between `ADW_DIALOG_FLOATING` and
- *   `ADW_DIALOG_BOTTOM_SHEET` depending on available size.
+ * @ADW_DIALOG_AUTO: Switch between [enum@Adw.DialogPresentationMode.floating]
+ *   and [enum@Adw.DialogPresentationMode.bottom-sheet] depending on available
+ *   size.
  * @ADW_DIALOG_FLOATING: Present dialog as a centered floating window.
  * @ADW_DIALOG_BOTTOM_SHEET: Present dialog as a bottom sheet.
  *
@@ -144,14 +146,17 @@ typedef struct
   gpointer user_data;
 
   GtkWidget *window;
+  GtkEventController *window_close_controller;
   gboolean force_closing;
 } AdwDialogPrivate;
 
 static void adw_dialog_buildable_init (GtkBuildableIface *iface);
+static void adw_dialog_shortcut_manager_init (GtkShortcutManagerInterface *iface);
 
 G_DEFINE_TYPE_WITH_CODE (AdwDialog, adw_dialog, GTK_TYPE_WIDGET,
                          G_ADD_PRIVATE (AdwDialog)
-                         G_IMPLEMENT_INTERFACE (GTK_TYPE_BUILDABLE, adw_dialog_buildable_init))
+                         G_IMPLEMENT_INTERFACE (GTK_TYPE_BUILDABLE, adw_dialog_buildable_init)
+                         G_IMPLEMENT_INTERFACE (GTK_TYPE_SHORTCUT_MANAGER, adw_dialog_shortcut_manager_init))
 
 static GtkBuildableIface *parent_buildable_iface;
 
@@ -180,10 +185,22 @@ enum {
 
 static guint signals[SIGNAL_LAST_SIGNAL];
 
+static void
+child_breakpoint_bin_notify_current_breakpoint_cb (AdwDialog *self)
+{
+  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_CURRENT_BREAKPOINT]);
+}
+
 static gboolean
 map_tick_cb (AdwDialog *self)
 {
   AdwDialogPrivate *priv = adw_dialog_get_instance_private (self);
+
+  if (priv->force_closing) {
+    priv->tick_cb_id = 0;
+    priv->ticks = 0;
+    return G_SOURCE_REMOVE;
+  }
 
   priv->ticks++;
 
@@ -306,11 +323,14 @@ set_focus (AdwDialog *self,
                                           focus_widget_notify_visible_cb, self);
     g_signal_handlers_disconnect_by_func (priv->focus_widget,
                                           focus_widget_notify_parent_cb, self);
+    g_clear_weak_pointer (&priv->focus_widget);
   }
 
   priv->focus_widget = focus;
 
   if (priv->focus_widget) {
+    g_object_add_weak_pointer (G_OBJECT (priv->focus_widget), (gpointer *) &priv->focus_widget);
+
     g_signal_connect_swapped (priv->focus_widget, "hide",
                               G_CALLBACK (unset_focus_widget), self);
     g_signal_connect_swapped (priv->focus_widget, "notify::visible",
@@ -492,6 +512,7 @@ update_presentation (AdwDialog *self)
     priv->bottom_sheet = ADW_BOTTOM_SHEET (adw_bottom_sheet_new ());
 
     adw_bottom_sheet_set_min_natural_width (priv->bottom_sheet, 360);
+    adw_bottom_sheet_set_handle_focus (priv->bottom_sheet, FALSE);
 
     if (!priv->first_map)
       adw_bottom_sheet_set_open (priv->bottom_sheet, TRUE);
@@ -594,7 +615,6 @@ present_as_window (AdwDialog *self,
 {
   AdwDialogPrivate *priv = adw_dialog_get_instance_private (self);
   GtkWidget *titlebar;
-  GtkEventController *shortcut_controller;
   GtkShortcut *shortcut;
 
   if (priv->window) {
@@ -610,12 +630,13 @@ present_as_window (AdwDialog *self,
   gtk_widget_add_css_class (priv->window, "dialog-window");
 
   /* Esc to close */
-  shortcut = gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_Escape, 0),
+  shortcut = gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_Escape, GDK_NO_MODIFIER_MASK),
                                gtk_callback_action_new ((GtkShortcutFunc) maybe_close_cb, self, NULL));
 
-  shortcut_controller = gtk_shortcut_controller_new ();
-  gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (shortcut_controller), shortcut);
-  gtk_widget_add_controller (priv->window, shortcut_controller);
+  priv->window_close_controller = gtk_shortcut_controller_new ();
+  gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (priv->window_close_controller), GTK_SHORTCUT_SCOPE_MANAGED);
+  gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (priv->window_close_controller), shortcut);
+  gtk_widget_add_controller (GTK_WIDGET (self), priv->window_close_controller);
 
   if (parent) {
     GtkRoot *root = gtk_widget_get_root (parent);
@@ -646,13 +667,7 @@ present_as_window (AdwDialog *self,
 static gboolean
 activate_focus_cb (AdwDialog *self)
 {
-  AdwDialogPrivate *priv = adw_dialog_get_instance_private (self);
-  GtkRoot *root;
-
-  if (priv->window)
-    return GDK_EVENT_PROPAGATE;
-
-  root = gtk_widget_get_root (GTK_WIDGET (self));
+  GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (self));
 
   if (!GTK_IS_WINDOW (root))
     return GDK_EVENT_PROPAGATE;
@@ -665,13 +680,7 @@ activate_focus_cb (AdwDialog *self)
 static gboolean
 activate_default_cb (AdwDialog *self)
 {
-  AdwDialogPrivate *priv = adw_dialog_get_instance_private (self);
-  GtkRoot *root;
-
-  if (priv->window)
-    return GDK_EVENT_PROPAGATE;
-
-  root = gtk_widget_get_root (GTK_WIDGET (self));
+  GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (self));
 
   if (!GTK_IS_WINDOW (root))
     return GDK_EVENT_PROPAGATE;
@@ -706,11 +715,11 @@ add_arrow_bindings (GtkWidgetClass   *widget_class,
 {
   guint keypad_keysym = keysym - GDK_KEY_Left + GDK_KEY_KP_Left;
 
-  gtk_widget_class_add_binding_signal (widget_class, keysym, 0,
+  gtk_widget_class_add_binding_signal (widget_class, keysym, GDK_NO_MODIFIER_MASK,
                                        "move-focus", "(i)", direction);
   gtk_widget_class_add_binding_signal (widget_class, keysym, GDK_CONTROL_MASK,
                                        "move-focus", "(i)", direction);
-  gtk_widget_class_add_binding_signal (widget_class, keypad_keysym, 0,
+  gtk_widget_class_add_binding_signal (widget_class, keypad_keysym, GDK_NO_MODIFIER_MASK,
                                        "move-focus", "(i)", direction);
   gtk_widget_class_add_binding_signal (widget_class, keypad_keysym, GDK_CONTROL_MASK,
                                        "move-focus", "(i)", direction);
@@ -765,6 +774,23 @@ ensure_focus (AdwDialog *self)
     return adw_widget_grab_focus_self (GTK_WIDGET (self));
 
   return TRUE;
+}
+
+static gboolean
+toggle_adaptive_preview_cb (AdwDialog *self)
+{
+  GtkRoot *root;
+  gboolean open;
+
+  if (!adw_get_inspector_keybinding_enabled ())
+    return GDK_EVENT_PROPAGATE;
+
+  root = gtk_widget_get_root (GTK_WIDGET (self));
+
+  g_object_get (root, "adaptive-preview", &open, NULL);
+  g_object_set (root, "adaptive-preview", !open, NULL);
+
+  return GDK_EVENT_STOP;
 }
 
 static void
@@ -861,8 +887,10 @@ adw_dialog_dispose (GObject *object)
                                           focus_widget_notify_visible_cb, self);
     g_signal_handlers_disconnect_by_func (priv->focus_widget,
                                           focus_widget_notify_parent_cb, self);
-    priv->focus_widget = NULL;
+    g_clear_weak_pointer (&priv->focus_widget);
   }
+
+  g_clear_weak_pointer (&priv->last_focus);
 
   if (priv->default_widget) {
     g_signal_handlers_disconnect_by_func (priv->default_widget,
@@ -881,7 +909,8 @@ adw_dialog_dispose (GObject *object)
     priv->floating_sheet = NULL;
     priv->child_breakpoint_bin = NULL;
     priv->child = NULL;
-  } else if (priv->window) {
+  } else if (priv->child_breakpoint_bin &&
+             gtk_widget_get_parent (priv->child_breakpoint_bin) == GTK_WIDGET (self)) {
     /* It's an window-backed dialog */
     g_clear_pointer (&priv->child_breakpoint_bin, gtk_widget_unparent);
     priv->child = NULL;
@@ -994,6 +1023,16 @@ adw_dialog_set_property (GObject      *object,
 }
 
 static void
+adw_dialog_real_closed (AdwDialog *dialog)
+{
+}
+
+static void
+adw_dialog_real_close_attempt (AdwDialog *dialog)
+{
+}
+
+static void
 adw_dialog_class_init (AdwDialogClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
@@ -1011,6 +1050,9 @@ adw_dialog_class_init (AdwDialogClass *klass)
   widget_class->grab_focus = adw_dialog_grab_focus;
   widget_class->contains = adw_widget_contains_passthrough;
   widget_class->compute_expand = adw_widget_compute_expand;
+
+  klass->closed = adw_dialog_real_closed;
+  klass->close_attempt = adw_dialog_real_close_attempt;
 
   /**
    * AdwDialog:child:
@@ -1108,13 +1150,14 @@ adw_dialog_class_init (AdwDialogClass *klass)
    *
    * The dialog's presentation mode.
    *
-   * When set to `ADW_DIALOG_AUTO`, the dialog appears as a bottom sheet when
-   * the following condition is met: `max-width: 450px or max-height: 360px`,
-   * and as a floating window otherwise.
+   * When set to [enum@Adw.DialogPresentationMode.auto], the dialog appears as a
+   * bottom sheet when the following condition is met:
+   * `max-width: 450px or max-height: 360px`, and as a floating window otherwise.
    *
-   * Set it to `ADW_DIALOG_FLOATING` or `ADW_DIALOG_BOTTOM_SHEET` to always
-   * present it a floating window or a bottom sheet respectively, regardless of
-   * available size.
+   * Set it to [enum@Adw.DialogPresentationMode.floating] or
+   * [enum@Adw.DialogPresentationMode.bottom-sheet] to always present it a
+   * floating window or a bottom sheet respectively, regardless of available
+   * size.
    *
    * Presentation mode does nothing for dialogs presented as a window.
    *
@@ -1213,16 +1256,16 @@ adw_dialog_class_init (AdwDialogClass *klass)
   gtk_widget_class_install_action (widget_class, "default.activate", NULL,
                                    (GtkWidgetActionActivateFunc) default_activate_cb);
 
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_space, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_space, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) activate_focus_cb, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Space, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Space, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) activate_focus_cb, NULL);
 
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_Return, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_Return, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) activate_default_cb, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_ISO_Enter, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_ISO_Enter, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) activate_default_cb, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Enter, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Enter, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) activate_default_cb, NULL);
 
   add_arrow_bindings (widget_class, GDK_KEY_Up,    GTK_DIR_UP);
@@ -1239,6 +1282,8 @@ adw_dialog_class_init (AdwDialogClass *klass)
                                 (GtkShortcutFunc) open_inspector_cb, "b", FALSE);
   gtk_widget_class_add_binding (widget_class, GDK_KEY_D, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
                                 (GtkShortcutFunc) open_inspector_cb, "b", TRUE);
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_M, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                (GtkShortcutFunc) toggle_adaptive_preview_cb, NULL);
 
   gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BIN_LAYOUT);
   gtk_widget_class_set_css_name (widget_class, "dialog");
@@ -1258,6 +1303,8 @@ adw_dialog_init (AdwDialog *self)
   priv->follows_content_size = FALSE;
   priv->presentation_mode = ADW_DIALOG_AUTO;
 
+  gtk_widget_set_limit_events (GTK_WIDGET (self), TRUE);
+
   priv->child_breakpoint_bin = adw_breakpoint_bin_new ();
   gtk_widget_set_overflow (priv->child_breakpoint_bin, GTK_OVERFLOW_VISIBLE);
   adw_breakpoint_bin_set_warning_widget (ADW_BREAKPOINT_BIN (priv->child_breakpoint_bin),
@@ -1268,6 +1315,10 @@ adw_dialog_init (AdwDialog *self)
   g_object_bind_property (self, "height-request",
                           priv->child_breakpoint_bin, "height-request",
                           G_BINDING_DEFAULT);
+  g_signal_connect_swapped (priv->child_breakpoint_bin,
+                            "notify::current-breakpoint",
+                            G_CALLBACK (child_breakpoint_bin_notify_current_breakpoint_cb),
+                            self);
 }
 
 static void
@@ -1276,13 +1327,15 @@ adw_dialog_buildable_add_child (GtkBuildable *buildable,
                                 GObject      *child,
                                 const char   *type)
 {
-  if (GTK_IS_WIDGET (child))
+  if (GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "child");
     adw_dialog_set_child (ADW_DIALOG (buildable), GTK_WIDGET (child));
-  else if (ADW_IS_BREAKPOINT (child))
+  } else if (ADW_IS_BREAKPOINT (child)) {
     adw_dialog_add_breakpoint (ADW_DIALOG (buildable),
                                g_object_ref (ADW_BREAKPOINT (child)));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -1291,6 +1344,11 @@ adw_dialog_buildable_init (GtkBuildableIface *iface)
   parent_buildable_iface = g_type_interface_peek_parent (iface);
 
   iface->add_child = adw_dialog_buildable_add_child;
+}
+
+static void
+adw_dialog_shortcut_manager_init (GtkShortcutManagerInterface *iface)
+{
 }
 
 /**
@@ -1348,13 +1406,13 @@ adw_dialog_set_child (AdwDialog *self,
   g_return_if_fail (ADW_IS_DIALOG (self));
   g_return_if_fail (child == NULL || GTK_IS_WIDGET (child));
 
-  if (child)
-    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
-
   priv = adw_dialog_get_instance_private (self);
 
   if (priv->child == child)
     return;
+
+  if (child)
+    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
 
   priv->child = child;
 
@@ -1404,7 +1462,7 @@ adw_dialog_set_title (AdwDialog  *self,
 
   priv = adw_dialog_get_instance_private (self);
 
-  if (!g_set_str (&priv->title, title))
+  if (!g_set_str (&priv->title, title ? title : ""))
     return;
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_TITLE]);
@@ -1664,13 +1722,13 @@ adw_dialog_get_presentation_mode (AdwDialog *self)
  *
  * Sets presentation mode for @self.
  *
- * When set to `ADW_DIALOG_AUTO`, the dialog appears as a bottom sheet when the
- * following condition is met: `max-width: 450px or max-height: 360px`, and as a
- * floating window otherwise.
+ * When set to [enum@Adw.DialogPresentationMode.auto], the dialog appears as a
+ * bottom sheet when the following condition is met:
+ * `max-width: 450px or max-height: 360px`, and as a floating window otherwise.
  *
- * Set it to `ADW_DIALOG_FLOATING` or `ADW_DIALOG_BOTTOM_SHEET` to always
- * present it a floating window or a bottom sheet respectively, regardless of
- * available size.
+ * Set it to [enum@Adw.DialogPresentationMode.floating] or
+ * [enum@Adw.DialogPresentationMode.bottom-sheet] to always present it a
+ * floating window or a bottom sheet respectively, regardless of available size.
  *
  * Presentation mode does nothing for dialogs presented as a window.
  *
@@ -1756,7 +1814,7 @@ adw_dialog_set_focus (AdwDialog *self,
   if (priv->focus_widget == focus)
     return;
 
-  if (!gtk_widget_get_can_focus (priv->bin)) {
+  if (!priv->bin || !gtk_widget_get_can_focus (priv->bin)) {
     g_set_weak_pointer (&priv->last_focus, priv->focus_widget);
     set_focus (self, focus);
     return;
@@ -1876,14 +1934,29 @@ adw_dialog_close (AdwDialog *self)
 
   priv = adw_dialog_get_instance_private (self);
 
+  if (!gtk_widget_get_parent (GTK_WIDGET (self))) {
+    g_critical ("Trying to close %s %p that's not presented", G_OBJECT_TYPE_NAME (self), self);
+    return FALSE;
+  }
+
   if (!priv->can_close) {
     g_signal_emit (self, signals[SIGNAL_CLOSE_ATTEMPT], 0);
     return FALSE;
   }
 
   if (priv->window) {
-    gtk_window_close (GTK_WINDOW (priv->window));
+    GtkWidget *window = priv->window;
     priv->window = NULL;
+
+    gtk_widget_remove_controller (GTK_WIDGET (self), priv->window_close_controller);
+    priv->window_close_controller = NULL;
+
+    if (priv->closing_callback)
+      priv->closing_callback (self, priv->user_data);
+
+    g_signal_emit (self, signals[SIGNAL_CLOSED], 0);
+
+    gtk_window_close (GTK_WINDOW (window));
   } else {
     adw_dialog_force_close (self);
   }

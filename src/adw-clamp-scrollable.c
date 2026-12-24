@@ -9,6 +9,7 @@
 
 #include "adw-clamp-layout.h"
 #include "adw-enums.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-length-unit.h"
 #include "adw-widget-utils-private.h"
 
@@ -63,11 +64,12 @@ struct _AdwClampScrollable
 
 static GParamSpec *props[LAST_PROP];
 
+static void adw_clamp_scrollable_scrollable_init (GtkScrollableInterface *iface);
 static void adw_clamp_scrollable_buildable_init (GtkBuildableIface *iface);
 
 G_DEFINE_FINAL_TYPE_WITH_CODE (AdwClampScrollable, adw_clamp_scrollable, GTK_TYPE_WIDGET,
                                G_IMPLEMENT_INTERFACE (GTK_TYPE_ORIENTABLE, NULL)
-                               G_IMPLEMENT_INTERFACE (GTK_TYPE_SCROLLABLE, NULL)
+                               G_IMPLEMENT_INTERFACE (GTK_TYPE_SCROLLABLE, adw_clamp_scrollable_scrollable_init)
                                G_IMPLEMENT_INTERFACE (GTK_TYPE_BUILDABLE, adw_clamp_scrollable_buildable_init))
 
 static GtkBuildableIface *parent_buildable_iface;
@@ -332,16 +334,36 @@ adw_clamp_scrollable_init (AdwClampScrollable *self)
 {
 }
 
+static gboolean
+adw_clamp_scrollable_scrollable_get_border (GtkScrollable *scrollable,
+                                            GtkBorder     *border)
+{
+  AdwClampScrollable *self = ADW_CLAMP_SCROLLABLE (scrollable);
+
+  if (GTK_IS_SCROLLABLE (self->child))
+    return gtk_scrollable_get_border (GTK_SCROLLABLE (self->child), border);
+
+  return FALSE;
+}
+
+static void
+adw_clamp_scrollable_scrollable_init (GtkScrollableInterface *iface)
+{
+  iface->get_border = adw_clamp_scrollable_scrollable_get_border;
+}
+
 static void
 adw_clamp_scrollable_buildable_add_child (GtkBuildable *buildable,
                                           GtkBuilder   *builder,
                                           GObject      *child,
                                           const char   *type)
 {
-  if (GTK_IS_WIDGET (child))
+  if (GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "child");
     adw_clamp_scrollable_set_child (ADW_CLAMP_SCROLLABLE (buildable), GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -395,11 +417,11 @@ adw_clamp_scrollable_set_child (AdwClampScrollable *self,
   g_return_if_fail (ADW_IS_CLAMP_SCROLLABLE (self));
   g_return_if_fail (child == NULL || GTK_IS_WIDGET (child));
 
-  if (child)
-    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
-
   if (self->child == child)
     return;
+
+  if (child)
+    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
 
   if (self->child) {
     g_clear_pointer (&self->hadjustment_binding, g_binding_unbind);

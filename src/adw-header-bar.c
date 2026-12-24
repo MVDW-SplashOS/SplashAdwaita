@@ -23,18 +23,25 @@
 
 #include "adw-header-bar.h"
 
+#include "adw-adaptive-preview-private.h"
 #include "adw-back-button-private.h"
 #include "adw-bin.h"
 #include "adw-bottom-sheet-private.h"
 #include "adw-dialog.h"
+#include "adw-dialog-host-private.h"
 #include "adw-enums.h"
 #include "adw-floating-sheet-private.h"
 #include "adw-gizmo-private.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-navigation-split-view.h"
 #include "adw-navigation-view.h"
 #include "adw-overlay-split-view.h"
 #include "adw-sheet-controls-private.h"
 #include "adw-widget-utils-private.h"
+
+#ifdef GDK_WINDOWING_MACOS
+#include <gdk/macos/gdkmacos.h>
+#endif
 
 /**
  * AdwHeaderBar:
@@ -132,7 +139,7 @@
  *
  * ## Accessibility
  *
- * `AdwHeaderBar` uses the `GTK_ACCESSIBLE_ROLE_GROUP` role.
+ * `AdwHeaderBar` uses the [enum@Gtk.AccessibleRole.group] role.
  */
 
 /**
@@ -186,6 +193,8 @@ struct _AdwHeaderBar {
   GtkWidget *title_navigation_page;
   GtkWidget *dialog;
   GtkWidget *sheet;
+  GtkWidget *adaptive_preview;
+  GtkWidget *dialog_host;
 
   GSList *split_views;
 };
@@ -234,15 +243,30 @@ update_decoration_layout (AdwHeaderBar *self,
                           gboolean      start,
                           gboolean      end)
 {
+  const char *decoration_layout = self->decoration_layout;
+
+#ifdef GDK_WINDOWING_MACOS
+  /* macOS window controls are always visible on top of our window.
+   * They're not hidden, but greyed out. To disable the window
+   * controls when an in-window dialog is visible, we set an
+   * empty decoration layout.
+   */
+  if (GDK_IS_MACOS_DISPLAY (gdk_display_get_default ())
+      && self->dialog_host
+      && adw_dialog_host_get_visible_dialog (ADW_DIALOG_HOST (self->dialog_host))) {
+    decoration_layout = ":";
+  }
+#endif
+
   if (start && self->start_controls) {
     g_object_set (self->start_controls,
-                  "decoration-layout", self->decoration_layout,
+                  "decoration-layout", decoration_layout,
                   NULL);
   }
 
   if (end && self->end_controls) {
     g_object_set (self->end_controls,
-                  "decoration-layout", self->decoration_layout,
+                  "decoration-layout", decoration_layout,
                   NULL);
   }
 }
@@ -266,7 +290,12 @@ recreate_start_controls (AdwHeaderBar *self)
   if (self->sheet)
     controls = adw_sheet_controls_new (GTK_PACK_START);
   else
-    controls = gtk_window_controls_new (GTK_PACK_START);
+    {
+      controls = gtk_window_controls_new (GTK_PACK_START);
+
+      gtk_window_controls_set_use_native_controls (GTK_WINDOW_CONTROLS (controls),
+                                                   self->adaptive_preview == NULL);
+    }
 
   g_object_bind_property (controls, "empty",
                           controls, "visible",
@@ -299,7 +328,12 @@ recreate_end_controls (AdwHeaderBar *self)
   if (self->sheet)
     controls = adw_sheet_controls_new (GTK_PACK_END);
   else
-    controls = gtk_window_controls_new (GTK_PACK_END);
+    {
+      controls = gtk_window_controls_new (GTK_PACK_END);
+
+      gtk_window_controls_set_use_native_controls (GTK_WINDOW_CONTROLS (controls),
+                                                   self->adaptive_preview == NULL);
+    }
 
   g_object_bind_property (controls, "empty",
                           controls, "visible",
@@ -332,14 +366,23 @@ update_start_title_buttons (AdwHeaderBar *self)
   gboolean show = self->show_start_title_buttons;
   GSList *l;
 
+  if (self->adaptive_preview &&
+      !adw_adaptive_preview_get_window_controls (ADW_ADAPTIVE_PREVIEW (self->adaptive_preview))) {
+    show = FALSE;
+  }
+
   for (l = self->split_views; l; l = l->next) {
     SplitViewData *data = l->data;
 
     if (ADW_IS_NAVIGATION_SPLIT_VIEW (data->split_view)) {
       AdwNavigationSplitView *split_view = ADW_NAVIGATION_SPLIT_VIEW (data->split_view);
       gboolean collapsed = adw_navigation_split_view_get_collapsed (split_view);
+      GtkPackType sidebar_pos = adw_navigation_split_view_get_sidebar_position (split_view);
 
-      show &= data->is_sidebar || collapsed;
+      if (data->is_sidebar)
+        show &= collapsed || sidebar_pos == GTK_PACK_START;
+      else
+        show &= collapsed || sidebar_pos == GTK_PACK_END;
     }
 
     if (ADW_IS_OVERLAY_SPLIT_VIEW (data->split_view)) {
@@ -371,14 +414,23 @@ update_end_title_buttons (AdwHeaderBar *self)
   gboolean show = self->show_end_title_buttons;
   GSList *l;
 
+  if (self->adaptive_preview &&
+      !adw_adaptive_preview_get_window_controls (ADW_ADAPTIVE_PREVIEW (self->adaptive_preview))) {
+    show = FALSE;
+  }
+
   for (l = self->split_views; l; l = l->next) {
     SplitViewData *data = l->data;
 
     if (ADW_IS_NAVIGATION_SPLIT_VIEW (data->split_view)) {
       AdwNavigationSplitView *split_view = ADW_NAVIGATION_SPLIT_VIEW (data->split_view);
       gboolean collapsed = adw_navigation_split_view_get_collapsed (split_view);
+      GtkPackType sidebar_pos = adw_navigation_split_view_get_sidebar_position (split_view);
 
-      show &= !data->is_sidebar || collapsed;
+      if (data->is_sidebar)
+        show &= collapsed || sidebar_pos == GTK_PACK_END;
+      else
+        show &= collapsed || sidebar_pos == GTK_PACK_START;
     }
 
     if (ADW_IS_OVERLAY_SPLIT_VIEW (data->split_view)) {
@@ -409,6 +461,14 @@ update_title_buttons (AdwHeaderBar *self)
 {
   update_start_title_buttons (self);
   update_end_title_buttons (self);
+}
+
+static void
+update_visible_dialog (AdwHeaderBar  *self)
+{
+#ifdef GDK_WINDOWING_MACOS
+  update_decoration_layout (self, TRUE, FALSE);
+#endif
 }
 
 static void
@@ -496,11 +556,30 @@ find_sheet (GtkWidget *widget)
   return NULL;
 }
 
+static GtkWidget *
+find_adaptive_preview (GtkWidget *widget, GtkWidget **screen_view)
+{
+  GtkWidget *preview, *screen;
+
+  preview = adw_widget_get_ancestor (widget, ADW_TYPE_ADAPTIVE_PREVIEW, TRUE, TRUE);
+  if (!preview)
+    return NULL;
+
+  screen = adw_adaptive_preview_get_screen (ADW_ADAPTIVE_PREVIEW (preview));
+
+  if (gtk_widget_is_ancestor (widget, screen)) {
+    *screen_view = screen;
+    return preview;
+  }
+
+  return NULL;
+}
+
 static void
 adw_header_bar_root (GtkWidget *widget)
 {
   AdwHeaderBar *self = ADW_HEADER_BAR (widget);
-  GtkWidget *parent;
+  GtkWidget *parent, *screen_view = NULL;
 
   GTK_WIDGET_CLASS (adw_header_bar_parent_class)->root (widget);
 
@@ -508,11 +587,25 @@ adw_header_bar_root (GtkWidget *widget)
     adw_widget_get_ancestor (widget, ADW_TYPE_NAVIGATION_PAGE, TRUE, TRUE);
 
   self->dialog = adw_widget_get_ancestor (widget, ADW_TYPE_DIALOG, TRUE, FALSE);
+  self->adaptive_preview = find_adaptive_preview (widget, &screen_view);
   self->sheet = find_sheet (widget);
+
+  if (!self->dialog && !self->adaptive_preview && !self->sheet)
+    self->dialog_host = adw_widget_get_ancestor (widget, ADW_TYPE_DIALOG_HOST, TRUE, FALSE);
+
+  if (ADW_IS_DIALOG_HOST (self->dialog_host)) {
+      g_signal_connect_swapped (self->dialog_host, "notify::visible-dialog",
+                                G_CALLBACK (update_visible_dialog), widget);
+  }
 
   if (ADW_IS_BOTTOM_SHEET (self->sheet)) {
     g_signal_connect_swapped (self->sheet, "notify::show-drag-handle",
                               G_CALLBACK (update_title), widget);
+  }
+
+  if (self->adaptive_preview) {
+    g_signal_connect_swapped (self->adaptive_preview, "notify::window-controls",
+                              G_CALLBACK (update_title_buttons), widget);
   }
 
   if (self->title_navigation_page) {
@@ -535,8 +628,11 @@ adw_header_bar_root (GtkWidget *widget)
     GtkWidget *split_view = NULL;
     gboolean is_sidebar = FALSE;
 
-    if (GTK_IS_NATIVE (parent))
+    if (GTK_IS_NATIVE (parent) ||
+        parent == self->sheet ||
+        parent == screen_view) {
       break;
+    }
 
     if (ADW_IS_NAVIGATION_SPLIT_VIEW (parent)) {
       AdwNavigationPage *sidebar;
@@ -544,6 +640,8 @@ adw_header_bar_root (GtkWidget *widget)
       split_view = parent;
 
       g_signal_connect_swapped (split_view, "notify::collapsed",
+                                G_CALLBACK (update_title_buttons), widget);
+      g_signal_connect_swapped (split_view, "notify::sidebar-position",
                                 G_CALLBACK (update_title_buttons), widget);
 
       sidebar = adw_navigation_split_view_get_sidebar (ADW_NAVIGATION_SPLIT_VIEW (split_view));
@@ -609,9 +707,20 @@ adw_header_bar_unroot (GtkWidget *widget)
                                           update_title, widget);
   }
 
+  if (self->adaptive_preview) {
+    g_signal_handlers_disconnect_by_func (self->adaptive_preview,
+                                          update_title_buttons, widget);
+  }
+
+  if (self->dialog_host) {
+    g_signal_handlers_disconnect_by_func (self->dialog_host,
+                                          update_visible_dialog, widget);
+  }
+
   self->title_navigation_page = NULL;
   self->dialog = NULL;
-  self->sheet = FALSE;
+  self->sheet = NULL;
+  self->dialog_host = NULL;
 
   for (l = self->split_views; l; l = l->next) {
     SplitViewData *data = l->data;
@@ -921,16 +1030,18 @@ adw_header_bar_buildable_add_child (GtkBuildable *buildable,
                                     GObject      *child,
                                     const char   *type)
 {
-  if (g_strcmp0 (type, "title") == 0)
+  if (g_strcmp0 (type, "title") == 0) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "title", "title-widget");
     adw_header_bar_set_title_widget (ADW_HEADER_BAR (buildable), GTK_WIDGET (child));
-  else if (g_strcmp0 (type, "start") == 0)
+  } else if (g_strcmp0 (type, "start") == 0) {
     adw_header_bar_pack_start (ADW_HEADER_BAR (buildable), GTK_WIDGET (child));
-  else if (g_strcmp0 (type, "end") == 0)
+  } else if (g_strcmp0 (type, "end") == 0) {
     adw_header_bar_pack_end (ADW_HEADER_BAR (buildable), GTK_WIDGET (child));
-  else if (type == NULL && GTK_IS_WIDGET (child))
+  } else if (type == NULL && GTK_IS_WIDGET (child)) {
     adw_header_bar_pack_start (ADW_HEADER_BAR (buildable), GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void

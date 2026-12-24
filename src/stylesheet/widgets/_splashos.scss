@@ -481,7 +481,7 @@ scale > trough > slider { background-color: white; }
   border-radius: $button_radius;
   margin: 0 1px;
 
-  @if $contrast != 'high' {
+  @media (prefers-contrast: no-preference) {
     &:not(:checked):not(:hover):not(:active) {
       background-color: color-mix(in srgb, currentColor 5%, transparent);
     }

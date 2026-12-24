@@ -11,6 +11,7 @@
 #include "adw-tab-bar-private.h"
 
 #include "adw-bin.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-tab-box-private.h"
 #include "adw-widget-utils-private.h"
 
@@ -33,6 +34,25 @@
  * When there's not enough space to show all the tabs, `AdwTabBar` will scroll
  * them. Pinned tabs always stay visible and aren't a part of the scrollable
  * area.
+ *
+ * ## Drag-and-Drop
+ *
+ * `AdwTabBar` tabs can have an additional drop target for arbitrary content.
+ *
+ * Use [method@TabBar.setup_extra_drop_target] to set it up, specifying the
+ * supported content types and drag actions, then connect to
+ * [signal@TabBar::extra-drag-drop] to handle a drop.
+ *
+ * In some cases, it may be necessary to determine the used action based on the
+ * content. In that case, set [property@TabBar:extra-drag-preload] to `TRUE`
+ * and connect to [signal@TabBar::extra-drag-value] signal, then return the
+ * action from its handler. To access this action from the
+ * [signal@TabBar::extra-drag-drop] handler, use the
+ * [property@TabBar:extra-drag-preferred-action] property.
+ *
+ * [signal@TabBar::extra-drag-value] is also always emitted when starting to
+ * hover an item, with a `NULL` value. This happens even when
+ * [property@TabBar:extra-drag-preload] is `FALSE`.
  *
  * ## CSS nodes
  *
@@ -78,6 +98,8 @@ static void adw_tab_bar_buildable_init (GtkBuildableIface *iface);
 
 G_DEFINE_FINAL_TYPE_WITH_CODE (AdwTabBar, adw_tab_bar, GTK_TYPE_WIDGET,
                                G_IMPLEMENT_INTERFACE (GTK_TYPE_BUILDABLE, adw_tab_bar_buildable_init))
+
+static GtkBuildableIface *parent_buildable_iface;
 
 enum {
   PROP_0,
@@ -304,6 +326,44 @@ view_destroy_cb (AdwTabBar *self)
 }
 
 static gboolean
+handle_action_bin_focus (AdwTabBar        *self,
+                         AdwBin           *focused_bin,
+                         GtkDirectionType  dir,
+                         gboolean          dir_towards_tabs)
+{
+  if (gtk_widget_child_focus (GTK_WIDGET (focused_bin), dir))
+    return GDK_EVENT_STOP;
+
+  if (dir == GTK_DIR_UP || dir == GTK_DIR_DOWN)
+    return GDK_EVENT_PROPAGATE;
+
+  if (dir_towards_tabs) {
+    AdwTabPage *selected_page = adw_tab_view_get_selected_page (self->view);
+
+    if (!selected_page) {
+      GtkWidget *other_bin;
+
+      if (focused_bin == self->start_action_bin)
+        other_bin = GTK_WIDGET (self->end_action_bin);
+      else
+        other_bin = GTK_WIDGET (self->start_action_bin);
+
+      if (gtk_widget_child_focus (other_bin, dir))
+        return GDK_EVENT_STOP;
+
+      return gtk_widget_keynav_failed (GTK_WIDGET (self), dir);
+    }
+
+    if (adw_tab_page_get_pinned (selected_page))
+      return gtk_widget_child_focus (GTK_WIDGET (self->pinned_box), dir);
+
+    return gtk_widget_child_focus (GTK_WIDGET (self->box), dir);
+  }
+
+  return gtk_widget_keynav_failed (GTK_WIDGET (self), dir);
+}
+
+static gboolean
 adw_tab_bar_focus (GtkWidget        *widget,
                    GtkDirectionType  direction)
 {
@@ -314,23 +374,65 @@ adw_tab_bar_focus (GtkWidget        *widget,
   if (!adw_tab_bar_get_tabs_revealed (self))
     return GDK_EVENT_PROPAGATE;
 
-  if (!gtk_widget_get_focus_child (widget))
-    return gtk_widget_child_focus (GTK_WIDGET (self->pinned_box), direction) ||
-           gtk_widget_child_focus (GTK_WIDGET (self->box), direction);
-
   is_rtl = gtk_widget_get_direction (widget) == GTK_TEXT_DIR_RTL;
   start = is_rtl ? GTK_DIR_RIGHT : GTK_DIR_LEFT;
   end = is_rtl ? GTK_DIR_LEFT : GTK_DIR_RIGHT;
 
+  if (!gtk_widget_get_focus_child (widget)) {
+    if (direction == start || direction == GTK_DIR_TAB_BACKWARD || direction == GTK_DIR_UP) {
+      return gtk_widget_child_focus (GTK_WIDGET (self->end_action_bin), direction) ||
+             gtk_widget_child_focus (GTK_WIDGET (self->box), direction) ||
+             gtk_widget_child_focus (GTK_WIDGET (self->pinned_box), direction) ||
+             gtk_widget_child_focus (GTK_WIDGET (self->start_action_bin), direction);
+    } else {
+      return gtk_widget_child_focus (GTK_WIDGET (self->start_action_bin), direction) ||
+             gtk_widget_child_focus (GTK_WIDGET (self->pinned_box), direction) ||
+             gtk_widget_child_focus (GTK_WIDGET (self->box), direction) ||
+             gtk_widget_child_focus (GTK_WIDGET (self->end_action_bin), direction);
+    }
+  }
+
+  if (gtk_widget_get_focus_child (GTK_WIDGET (self->start_action_bin))) {
+    return handle_action_bin_focus (self,
+                                    self->start_action_bin,
+                                    direction,
+                                    direction == end || direction == GTK_DIR_TAB_FORWARD);
+  }
+
+  if (gtk_widget_get_focus_child (GTK_WIDGET (self->end_action_bin))) {
+    return handle_action_bin_focus (self,
+                                    self->end_action_bin,
+                                    direction,
+                                    direction == start || direction == GTK_DIR_TAB_BACKWARD);
+  }
+
+  /* If the focus is not in either action_bin, then it must be in the tabs */
+
   if (direction == start) {
-    if (adw_tab_view_select_previous_page (self->view))
+    if (adw_tab_view_select_previous_page (self->view) ||
+        gtk_widget_child_focus (GTK_WIDGET (self->start_action_bin), direction))
       return GDK_EVENT_STOP;
 
     return gtk_widget_keynav_failed (widget, direction);
   }
 
   if (direction == end) {
-    if (adw_tab_view_select_next_page (self->view))
+    if (adw_tab_view_select_next_page (self->view) ||
+        gtk_widget_child_focus (GTK_WIDGET (self->end_action_bin), direction))
+      return GDK_EVENT_STOP;
+
+    return gtk_widget_keynav_failed (widget, direction);
+  }
+
+  if (direction == GTK_DIR_TAB_BACKWARD) {
+    if (gtk_widget_child_focus (GTK_WIDGET (self->start_action_bin), direction))
+      return GDK_EVENT_STOP;
+
+    return gtk_widget_keynav_failed (widget, direction);
+  }
+
+  if (direction == GTK_DIR_TAB_FORWARD) {
+    if (gtk_widget_child_focus (GTK_WIDGET (self->end_action_bin), direction))
       return GDK_EVENT_STOP;
 
     return gtk_widget_keynav_failed (widget, direction);
@@ -558,11 +660,12 @@ adw_tab_bar_class_init (AdwTabBarClass *klass)
   /**
    * AdwTabBar:extra-drag-preferred-action:
    *
-   * The unique action on the `current-drop` of the
-   * [signal@TabBar::extra-drag-drop].
+   * The current drag action during a drop.
    *
-   * This property should only be used during a [signal@TabBar::extra-drag-drop]
-   * and is always a subset of what was originally passed to
+   * This property should only be used from inside a
+   * [signal@TabBar::extra-drag-drop] handler.
+   *
+   * The action will be a subset of what was originally passed to
    * [method@TabBar.setup_extra_drop_target].
    *
    * Since: 1.4
@@ -594,14 +697,14 @@ adw_tab_bar_class_init (AdwTabBarClass *klass)
    * @page: the page matching the tab the content was dropped onto
    * @value: the `GValue` being dropped
    *
-   * This signal is emitted when content is dropped onto a tab.
+   * Emitted when content is dropped onto a tab.
    *
    * The content must be of one of the types set up via
    * [method@TabBar.setup_extra_drop_target].
    *
    * See [signal@Gtk.DropTarget::drop].
    *
-   * Returns: whether the drop was accepted for @page
+   * Returns: whether the drop was accepted
    */
   signals[SIGNAL_EXTRA_DRAG_DROP] =
     g_signal_new ("extra-drag-drop",
@@ -619,9 +722,9 @@ adw_tab_bar_class_init (AdwTabBarClass *klass)
    * AdwTabBar::extra-drag-value:
    * @self: a tab bar
    * @page: the page matching the tab the content was dropped onto
-   * @value: the `GValue` being dropped
+   * @value: (nullable): the `GValue` being dropped
    *
-   * This signal is emitted when the dropped content is preloaded.
+   * Emitted when the dropped content is preloaded.
    *
    * In order for data to be preloaded, [property@TabBar:extra-drag-preload]
    * must be set to `TRUE`.
@@ -631,7 +734,7 @@ adw_tab_bar_class_init (AdwTabBarClass *klass)
    *
    * See [property@Gtk.DropTarget:value].
    *
-   * Returns: the preferred action for the drop on @page
+   * Returns: the preferred action for the drop
    *
    * Since: 1.3
    */
@@ -697,22 +800,25 @@ adw_tab_bar_buildable_add_child (GtkBuildable *buildable,
   AdwTabBar *self = ADW_TAB_BAR (buildable);
 
   if (!self->revealer) {
-    gtk_widget_set_parent (GTK_WIDGET (child), GTK_WIDGET (self));
-
+    parent_buildable_iface->add_child (buildable, builder, child, type);
     return;
   }
 
-  if (!type || !g_strcmp0 (type, "start"))
+  if (!type || !g_strcmp0 (type, "start")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "start", "start-action-widget");
     adw_tab_bar_set_start_action_widget (self, GTK_WIDGET (child));
-  else if (!g_strcmp0 (type, "end"))
+  } else if (!g_strcmp0 (type, "end")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "end", "end-action-widget");
     adw_tab_bar_set_end_action_widget (self, GTK_WIDGET (child));
-  else
+  } else {
     GTK_BUILDER_WARN_INVALID_CHILD_TYPE (ADW_TAB_BAR (self), type);
+  }
 }
 
 static void
 adw_tab_bar_buildable_init (GtkBuildableIface *iface)
 {
+  parent_buildable_iface = g_type_interface_peek_parent (iface);
   iface->add_child = adw_tab_bar_buildable_add_child;
 }
 
@@ -1091,8 +1197,6 @@ adw_tab_bar_set_inverted (AdwTabBar *self,
  *   all supported `GType`s that can be dropped
  * @n_types: number of @types
  *
- * Sets the supported types for this drop target.
- *
  * Sets up an extra drop target on tabs.
  *
  * This allows to drag arbitrary content onto tabs, for example URLs in a web
@@ -1120,9 +1224,15 @@ adw_tab_bar_setup_extra_drop_target (AdwTabBar     *self,
  * adw_tab_bar_get_extra_drag_preferred_action:
  * @self: a tab bar
  *
- * Gets the current action during a drop on the extra_drop_target.
+ * Gets the current drag action during a drop.
  *
- * Returns: the drag action of the current drop.
+ * This method should only be used from inside a
+ * [signal@TabBar::extra-drag-drop] handler.
+ *
+ * The action will be a subset of what was originally passed to
+ * [method@TabBar.setup_extra_drop_target].
+ *
+ * Returns: the drag action of the current drop
  *
  * Since: 1.4
  */
@@ -1211,3 +1321,4 @@ adw_tab_bar_get_pinned_tab_box (AdwTabBar *self)
 
   return self->pinned_box;
 }
+

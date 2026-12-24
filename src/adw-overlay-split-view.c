@@ -13,6 +13,7 @@
 #include "adw-animation-util.h"
 #include "adw-bin.h"
 #include "adw-gizmo-private.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-length-unit.h"
 #include "adw-shadow-helper-private.h"
 #include "adw-spring-animation.h"
@@ -74,10 +75,10 @@
  *   <property name="content">
  *     <object class="AdwOverlaySplitView" id="split_view">
  *       <property name="sidebar">
- *         <!-- ... -->
+ *         <!-- put your sidebar here -->
  *       </property>
  *       <property name="content">
- *         <!-- ... -->
+ *         <!-- put your content here -->
  *       </property>
  *     </object>
  *   </property>
@@ -140,12 +141,12 @@
  *     ╰── [content child]
  * ```
  *
- * When collapsed, the one containing the sidebar child has the `.background`
+ * When collapsed, the one containing the sidebar child has the `.overlay-pane`
  * style class and the other one has no style classes.
  *
  * ```
  * overlay-split-view
- * ├── widget.background
+ * ├── widget.overlay-pane
  * │   ╰── [sidebar child]
  * ╰── widget
  *     ╰── [content child]
@@ -153,7 +154,7 @@
  *
  * ## Accessibility
  *
- * `AdwOverlaySplitView` uses the `GTK_ACCESSIBLE_ROLE_GROUP` role.
+ * `AdwOverlaySplitView` uses the [enum@Gtk.AccessibleRole.group] role.
  *
  * Since: 1.4
  */
@@ -190,6 +191,9 @@ struct _AdwOverlaySplitView
   AdwLengthUnit sidebar_width_unit;
 
   int sidebar_width;
+
+  GtkWidget *last_sidebar_focus;
+  GtkWidget *last_content_focus;
 };
 
 static void adw_overlay_split_view_buildable_init (GtkBuildableIface *iface);
@@ -246,7 +250,7 @@ static void
 update_shield (AdwOverlaySplitView *self)
 {
   gtk_widget_set_child_visible (self->shield,
-                          self->collapsed && self->show_progress > 0);
+                                self->collapsed && self->show_progress > 0);
 
   gtk_widget_queue_allocate (GTK_WIDGET (self));
 }
@@ -293,6 +297,11 @@ set_show_sidebar (AdwOverlaySplitView *self,
                   gboolean             animate,
                   double               velocity)
 {
+  GtkRoot *root;
+  GtkWidget *focus;
+  gboolean focus_in_sidebar = FALSE;
+  gboolean focus_in_content = FALSE;
+
   show_sidebar = !!show_sidebar;
 
   if (self->show_sidebar == show_sidebar)
@@ -300,8 +309,42 @@ set_show_sidebar (AdwOverlaySplitView *self,
 
   self->show_sidebar = show_sidebar;
 
-  if (show_sidebar)
+  root = gtk_widget_get_root (GTK_WIDGET (self));
+  if (root)
+    focus = gtk_root_get_focus (root);
+  else
+    focus = NULL;
+
+  if (focus) {
+    if (!show_sidebar && gtk_widget_is_ancestor (focus, self->sidebar_bin)) {
+      focus_in_sidebar = TRUE;
+      g_set_weak_pointer (&self->last_sidebar_focus, focus);
+    }
+
+    if (show_sidebar && self->collapsed && gtk_widget_is_ancestor (focus, self->content_bin)) {
+      focus_in_content = TRUE;
+      g_set_weak_pointer (&self->last_content_focus, focus);
+    }
+  }
+
+  gtk_widget_set_can_focus (self->sidebar_bin, !self->collapsed || show_sidebar);
+  gtk_widget_set_can_focus (self->content_bin, !self->collapsed || !show_sidebar);
+
+  if (show_sidebar) {
     gtk_widget_set_child_visible (self->sidebar_bin, TRUE);
+
+    if (self->collapsed && focus_in_content) {
+      if (self->last_sidebar_focus)
+        gtk_widget_grab_focus (self->last_sidebar_focus);
+      else
+        gtk_widget_child_focus (self->sidebar_bin, GTK_DIR_TAB_FORWARD);
+    }
+  } else if (focus_in_sidebar) {
+    if (self->last_content_focus)
+      gtk_widget_grab_focus (self->last_content_focus);
+    else
+      gtk_widget_child_focus (self->content_bin, GTK_DIR_TAB_FORWARD);
+  }
 
   if (animate) {
     if (!self->swipe_active)
@@ -393,15 +436,6 @@ released_cb (GtkGestureClick     *gesture,
              AdwOverlaySplitView *self)
 {
   adw_overlay_split_view_set_show_sidebar (self, FALSE);
-}
-
-static inline void
-get_preferred_size (GtkWidget      *widget,
-                    GtkOrientation  orientation,
-                    int            *min,
-                    int            *nat)
-{
-  gtk_widget_measure (widget, orientation, -1, min, nat, NULL, NULL);
 }
 
 static int
@@ -692,7 +726,7 @@ update_collapsed (AdwOverlaySplitView *self)
 
     gtk_widget_remove_css_class (self->content_bin, "content-pane");
     gtk_widget_remove_css_class (self->sidebar_bin, "sidebar-pane");
-    gtk_widget_add_css_class (self->sidebar_bin, "background");
+    gtk_widget_add_css_class (self->sidebar_bin, "overlay-pane");
   } else {
     gtk_widget_set_layout_manager (GTK_WIDGET (self),
                                    gtk_custom_layout_new (adw_widget_get_request_mode,
@@ -701,7 +735,7 @@ update_collapsed (AdwOverlaySplitView *self)
 
     gtk_widget_add_css_class (self->content_bin, "content-pane");
     gtk_widget_add_css_class (self->sidebar_bin, "sidebar-pane");
-    gtk_widget_remove_css_class (self->sidebar_bin, "background");
+    gtk_widget_remove_css_class (self->sidebar_bin, "overlay-pane");
   }
 }
 
@@ -843,6 +877,9 @@ adw_overlay_split_view_dispose (GObject *object)
 {
   AdwOverlaySplitView *self = ADW_OVERLAY_SPLIT_VIEW (object);
 
+  g_clear_weak_pointer (&self->last_sidebar_focus);
+  g_clear_weak_pointer (&self->last_content_focus);
+
   g_clear_pointer (&self->sidebar_bin, gtk_widget_unparent);
   g_clear_pointer (&self->content_bin, gtk_widget_unparent);
 
@@ -933,8 +970,8 @@ adw_overlay_split_view_class_init (AdwOverlaySplitViewClass *klass)
    *
    * The sidebar position.
    *
-   * If it's set to `GTK_PACK_START`, the sidebar is displayed before the content,
-   * if `GTK_PACK_END`, it's displayed after the content.
+   * If it's set to [enum@Gtk.PackType.start], the sidebar is displayed before
+   * the content; if [enum@Gtk.PackType.end], it's displayed after the content.
    *
    * Since: 1.4
    */
@@ -1126,7 +1163,7 @@ adw_overlay_split_view_init (AdwOverlaySplitView *self)
   g_signal_connect_object (gesture, "released", G_CALLBACK (released_cb), self, 0);
   gtk_widget_add_controller (self->shield, gesture);
 
-  shortcut = gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_Escape, 0),
+  shortcut = gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_Escape, GDK_NO_MODIFIER_MASK),
                                gtk_callback_action_new ((GtkShortcutFunc) escape_shortcut_cb, NULL, NULL));
 
   self->shortcut_controller = gtk_shortcut_controller_new ();
@@ -1159,17 +1196,21 @@ adw_overlay_split_view_add_child (GtkBuildable *buildable,
                                   GObject      *child,
                                   const char   *type)
 {
-  if (!g_strcmp0 (type, "content"))
+  if (!g_strcmp0 (type, "content")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "content", "content");
     adw_overlay_split_view_set_content (ADW_OVERLAY_SPLIT_VIEW (buildable),
                                         GTK_WIDGET (child));
-  else if (!g_strcmp0 (type, "sidebar"))
+  } else if (!g_strcmp0 (type, "sidebar")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "sidebar", "sidebar");
     adw_overlay_split_view_set_sidebar (ADW_OVERLAY_SPLIT_VIEW (buildable),
                                         GTK_WIDGET (child));
-  else if (!type && GTK_IS_WIDGET (child))
+  } else if (!type && GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "content");
     adw_overlay_split_view_set_content (ADW_OVERLAY_SPLIT_VIEW (buildable),
                                         GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -1196,9 +1237,6 @@ adw_overlay_split_view_get_snap_points (AdwSwipeable *swipeable,
   gboolean can_open = self->show_progress > 0 || self->enable_show_gesture || self->swipe_active;
   gboolean can_close = self->show_progress < 1 || self->enable_hide_gesture || self->swipe_active;
   double *points;
-
-  if (!can_open && !can_close)
-    return NULL;
 
   if (can_open && can_close) {
     points = g_new0 (double, 2);
@@ -1328,11 +1366,11 @@ adw_overlay_split_view_set_sidebar (AdwOverlaySplitView *self,
   g_return_if_fail (ADW_IS_OVERLAY_SPLIT_VIEW (self));
   g_return_if_fail (sidebar == NULL || GTK_IS_WIDGET (sidebar));
 
-  if (sidebar)
-    g_return_if_fail (gtk_widget_get_parent (sidebar) == NULL);
-
   if (sidebar == adw_overlay_split_view_get_sidebar (self))
     return;
+
+  if (sidebar)
+    g_return_if_fail (gtk_widget_get_parent (sidebar) == NULL);
 
   adw_bin_set_child (ADW_BIN (self->sidebar_bin), sidebar);
 
@@ -1375,11 +1413,11 @@ adw_overlay_split_view_set_content (AdwOverlaySplitView *self,
   g_return_if_fail (ADW_IS_OVERLAY_SPLIT_VIEW (self));
   g_return_if_fail (content == NULL || GTK_IS_WIDGET (content));
 
-  if (content)
-    g_return_if_fail (gtk_widget_get_parent (content) == NULL);
-
   if (content == adw_overlay_split_view_get_content (self))
     return;
+
+  if (content)
+    g_return_if_fail (gtk_widget_get_parent (content) == NULL);
 
   adw_bin_set_child (ADW_BIN (self->content_bin), content);
 
@@ -1437,6 +1475,9 @@ adw_overlay_split_view_set_collapsed (AdwOverlaySplitView *self,
   if (!self->pin_sidebar)
     set_show_sidebar (self, !self->collapsed, FALSE, 0);
 
+  gtk_widget_set_can_focus (self->sidebar_bin, !collapsed || self->show_sidebar);
+  gtk_widget_set_can_focus (self->content_bin, !collapsed || !self->show_sidebar);
+
   update_collapsed (self);
 
   gtk_widget_queue_resize (GTK_WIDGET (self));
@@ -1485,8 +1526,8 @@ adw_overlay_split_view_get_sidebar_position (AdwOverlaySplitView *self)
  *
  * Sets the sidebar position for @self.
  *
- * If it's set to `GTK_PACK_START`, the sidebar is displayed before the content,
- * if `GTK_PACK_END`, it's displayed after the content.
+ * If it's set to [enum@Gtk.PackType.start], the sidebar is displayed before the
+ * content; if [enum@Gtk.PackType.end], it's displayed after the content.
  *
  * Since: 1.4
  */

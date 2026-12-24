@@ -13,6 +13,7 @@
 
 #include "adw-bin.h"
 #include "adw-enums.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-length-unit.h"
 #include "adw-navigation-view-private.h"
 #include "adw-widget-utils-private.h"
@@ -46,8 +47,6 @@
  *
  * ```xml
  * <object class="AdwWindow">
- *   <property name="width-request">280</property>
- *   <property name="height-request">200</property>
  *   <property name="default-width">800</property>
  *   <property name="default-height">800</property>
  *   <child>
@@ -62,7 +61,15 @@
  *         <object class="AdwNavigationPage">
  *           <property name="title" translatable="yes">Sidebar</property>
  *           <property name="child">
- *             <!-- ... -->
+ *             <object class="AdwToolbarView">
+ *               <child type="top">
+ *                 <object class="AdwHeaderBar"/>
+ *               </child>
+ *               <property name="content">
+ *                 <!-- put your sidebar here, e.g.
+ *                      AdwSidebar or AdwViewSwitcherSidebar -->
+ *               </property>
+ *             <object>
  *           </property>
  *         </object>
  *       </property>
@@ -70,7 +77,14 @@
  *         <object class="AdwNavigationPage">
  *           <property name="title" translatable="yes">Content</property>
  *           <property name="child">
- *             <!-- ... -->
+ *             <object class="AdwToolbarView">
+ *               <child type="top">
+ *                 <object class="AdwHeaderBar"/>
+ *               </child>
+ *               <property name="content">
+ *                 <!-- put your content here -->
+ *               </property>
+ *             <object>
  *           </property>
  *         </object>
  *       </property>
@@ -153,7 +167,7 @@
  *
  * ## Accessibility
  *
- * `AdwNavigationSplitView` uses the `GTK_ACCESSIBLE_ROLE_GROUP` role.
+ * `AdwNavigationSplitView` uses the [enum@Gtk.AccessibleRole.group] role.
  *
  * Since: 1.4
  */
@@ -169,6 +183,7 @@ struct _AdwNavigationSplitView
   GtkWidget *content_bin;
   GtkWidget *navigation_view;
 
+  GtkPackType sidebar_position;
   gboolean collapsed;
   gboolean show_content;
   gboolean changing_page;
@@ -190,6 +205,7 @@ enum {
   PROP_0,
   PROP_SIDEBAR,
   PROP_CONTENT,
+  PROP_SIDEBAR_POSITION,
   PROP_COLLAPSED,
   PROP_SHOW_CONTENT,
   PROP_MIN_SIDEBAR_WIDTH,
@@ -200,6 +216,15 @@ enum {
 };
 
 static GParamSpec *props[LAST_PROP];
+
+static inline GtkPackType
+get_start_or_end (AdwNavigationSplitView *self)
+{
+  GtkTextDirection direction = gtk_widget_get_direction (GTK_WIDGET (self));
+  gboolean is_rtl = direction == GTK_TEXT_DIR_RTL;
+
+  return is_rtl ? GTK_PACK_END : GTK_PACK_START;
+}
 
 static void
 measure_uncollapsed (GtkWidget      *widget,
@@ -278,16 +303,16 @@ allocate_uncollapsed (GtkWidget *widget,
   sidebar_width = CLAMP ((int) (width * self->sidebar_width_fraction),
                          sidebar_min, sidebar_max);
 
-  if (gtk_widget_get_direction (widget) == GTK_TEXT_DIR_RTL) {
-    transform = gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (width - sidebar_width, 0));
-
-    gtk_widget_allocate (self->sidebar_bin, sidebar_width, height, baseline, transform);
-    gtk_widget_allocate (self->content_bin, width - sidebar_width, height, baseline, NULL);
-  } else {
+  if (self->sidebar_position == get_start_or_end (self)) {
     transform = gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (sidebar_width, 0));
 
     gtk_widget_allocate (self->sidebar_bin, sidebar_width, height, baseline, NULL);
     gtk_widget_allocate (self->content_bin, width - sidebar_width, height, baseline, transform);
+  } else {
+    transform = gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (width - sidebar_width, 0));
+
+    gtk_widget_allocate (self->sidebar_bin, sidebar_width, height, baseline, transform);
+    gtk_widget_allocate (self->content_bin, width - sidebar_width, height, baseline, NULL);
   }
 }
 
@@ -325,29 +350,55 @@ update_navigation_stack (AdwNavigationSplitView *self)
 
   if (self->changing_page && self->sidebar && self->content) {
     if (self->show_content) {
-      stack[i++] = self->sidebar;
+      if (self->sidebar_position == GTK_PACK_END) {
+        stack[i++] = self->content;
+        stack[i++] = self->sidebar;
 
-      adw_navigation_view_replace (ADW_NAVIGATION_VIEW (self->navigation_view),
-                                   stack, i);
-      adw_navigation_view_push (ADW_NAVIGATION_VIEW (self->navigation_view),
-                                self->content);
+        adw_navigation_view_replace (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                     stack, i);
+        adw_navigation_view_pop (ADW_NAVIGATION_VIEW (self->navigation_view));
+      } else {
+        stack[i++] = self->sidebar;
+
+        adw_navigation_view_replace (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                     stack, i);
+        adw_navigation_view_push (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                  self->content);
+      }
     } else {
-      stack[i++] = self->sidebar;
-      stack[i++] = self->content;
+      if (self->sidebar_position == GTK_PACK_END) {
+        stack[i++] = self->content;
 
-      adw_navigation_view_replace (ADW_NAVIGATION_VIEW (self->navigation_view),
-                                   stack, i);
-      adw_navigation_view_pop (ADW_NAVIGATION_VIEW (self->navigation_view));
+        adw_navigation_view_replace (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                     stack, i);
+        adw_navigation_view_push (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                  self->sidebar);
+      } else {
+        stack[i++] = self->sidebar;
+        stack[i++] = self->content;
+
+        adw_navigation_view_replace (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                     stack, i);
+        adw_navigation_view_pop (ADW_NAVIGATION_VIEW (self->navigation_view));
+      }
     }
 
     return;
   }
 
-  if (self->sidebar)
-    stack[i++] = self->sidebar;
+  if (self->sidebar_position == GTK_PACK_END) {
+    if (self->content)
+      stack[i++] = self->content;
 
-  if (self->content && (self->show_content || !self->sidebar))
-    stack[i++] = self->content;
+    if (self->sidebar && (!self->show_content || !self->content))
+      stack[i++] = self->sidebar;
+  } else {
+    if (self->sidebar)
+      stack[i++] = self->sidebar;
+
+    if (self->content && (self->show_content || !self->sidebar))
+      stack[i++] = self->content;
+  }
 
   adw_navigation_view_replace (ADW_NAVIGATION_VIEW (self->navigation_view),
                                stack, i);
@@ -489,16 +540,30 @@ update_collapsed (AdwNavigationSplitView *self)
     self->navigation_view = adw_navigation_view_new ();
     gtk_widget_set_parent (self->navigation_view, GTK_WIDGET (self));
 
-    if (self->sidebar) {
-      adw_navigation_page_block_signals (self->sidebar);
-      adw_navigation_view_add (ADW_NAVIGATION_VIEW (self->navigation_view),
-                               self->sidebar);
-    }
+    if (self->sidebar_position == GTK_PACK_END) {
+      if (self->content) {
+        adw_navigation_page_block_signals (self->content);
+        adw_navigation_view_add (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                 self->content);
+      }
 
-    if (self->content) {
-      adw_navigation_page_block_signals (self->content);
-      adw_navigation_view_add (ADW_NAVIGATION_VIEW (self->navigation_view),
-                               self->content);
+      if (self->sidebar) {
+        adw_navigation_page_block_signals (self->sidebar);
+        adw_navigation_view_add (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                 self->sidebar);
+      }
+    } else {
+      if (self->sidebar) {
+        adw_navigation_page_block_signals (self->sidebar);
+        adw_navigation_view_add (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                 self->sidebar);
+      }
+
+      if (self->content) {
+        adw_navigation_page_block_signals (self->content);
+        adw_navigation_view_add (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                 self->content);
+      }
     }
 
     update_navigation_stack (self);
@@ -520,6 +585,11 @@ update_collapsed (AdwNavigationSplitView *self)
     self->sidebar_bin = adw_bin_new ();
     gtk_widget_add_css_class (self->sidebar_bin, "sidebar-pane");
     gtk_widget_set_parent (self->sidebar_bin, GTK_WIDGET (self));
+
+    if (self->sidebar_position == GTK_PACK_END)
+      gtk_widget_add_css_class (self->sidebar_bin, "end");
+    else
+      gtk_widget_remove_css_class (self->sidebar_bin, "end");
 
     if (self->sidebar) {
       adw_bin_set_child (ADW_BIN (self->sidebar_bin), GTK_WIDGET (self->sidebar));
@@ -690,6 +760,9 @@ adw_navigation_split_view_get_property (GObject    *object,
   case PROP_CONTENT:
     g_value_set_object (value, adw_navigation_split_view_get_content (self));
     break;
+  case PROP_SIDEBAR_POSITION:
+    g_value_set_enum (value, adw_navigation_split_view_get_sidebar_position (self));
+    break;
   case PROP_COLLAPSED:
     g_value_set_boolean (value, adw_navigation_split_view_get_collapsed (self));
     break;
@@ -727,6 +800,9 @@ adw_navigation_split_view_set_property (GObject      *object,
     break;
   case PROP_CONTENT:
     adw_navigation_split_view_set_content (self, g_value_get_object (value));
+    break;
+  case PROP_SIDEBAR_POSITION:
+    adw_navigation_split_view_set_sidebar_position (self, g_value_get_enum (value));
     break;
   case PROP_COLLAPSED:
     adw_navigation_split_view_set_collapsed (self, g_value_get_boolean (value));
@@ -787,6 +863,25 @@ adw_navigation_split_view_class_init (AdwNavigationSplitViewClass *klass)
     g_param_spec_object ("content", NULL, NULL,
                          ADW_TYPE_NAVIGATION_PAGE,
                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+  /**
+   * AdwNavigationSplitView:sidebar-position:
+   *
+   * The sidebar position.
+   *
+   * If set to [enum@Gtk.PackType.start], the sidebar is displayed before the
+   * content, and the sidebar will be the root page when collapsed.
+   *
+   * If set to [enum@Gtk.PackType.end], the sidebar is displayed after the
+   * content, and the content will be the root page.
+   *
+   * Since: 1.7
+   */
+  props[PROP_SIDEBAR_POSITION] =
+    g_param_spec_enum ("sidebar-position", NULL, NULL,
+                       GTK_TYPE_PACK_TYPE,
+                       GTK_PACK_START,
+                       G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
   /**
    * AdwNavigationSplitView:collapsed:
@@ -910,6 +1005,7 @@ adw_navigation_split_view_class_init (AdwNavigationSplitViewClass *klass)
 static void
 adw_navigation_split_view_init (AdwNavigationSplitView *self)
 {
+  self->sidebar_position = GTK_PACK_START;
   self->min_sidebar_width = 180;
   self->max_sidebar_width = 280;
   self->sidebar_width_fraction = 0.25;
@@ -924,20 +1020,24 @@ adw_navigation_split_view_add_child (GtkBuildable *buildable,
                                      GObject      *child,
                                      const char   *type)
 {
-  if (!ADW_IS_NAVIGATION_PAGE (child) && GTK_IS_WIDGET (child))
+  if (!ADW_IS_NAVIGATION_PAGE (child) && GTK_IS_WIDGET (child)) {
     g_warning ("Cannot add an object of type %s to AdwNavigationSplitView",
                g_type_name (G_OBJECT_TYPE (child)));
-  else if (!g_strcmp0 (type, "content"))
+  } else if (!g_strcmp0 (type, "content")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "content", "content");
     adw_navigation_split_view_set_content (ADW_NAVIGATION_SPLIT_VIEW (buildable),
                                            ADW_NAVIGATION_PAGE (child));
-  else if (!g_strcmp0 (type, "sidebar"))
+  } else if (!g_strcmp0 (type, "sidebar")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "sidebar", "sidebar");
     adw_navigation_split_view_set_sidebar (ADW_NAVIGATION_SPLIT_VIEW (buildable),
                                            ADW_NAVIGATION_PAGE (child));
-  else if (!type && ADW_IS_NAVIGATION_PAGE (child))
+  } else if (!type && ADW_IS_NAVIGATION_PAGE (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "content");
     adw_navigation_split_view_set_content (ADW_NAVIGATION_SPLIT_VIEW (buildable),
                                            ADW_NAVIGATION_PAGE (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -997,11 +1097,11 @@ adw_navigation_split_view_set_sidebar (AdwNavigationSplitView *self,
   g_return_if_fail (ADW_IS_NAVIGATION_SPLIT_VIEW (self));
   g_return_if_fail (sidebar == NULL || ADW_IS_NAVIGATION_PAGE (sidebar));
 
-  if (sidebar)
-    g_return_if_fail (gtk_widget_get_parent (GTK_WIDGET (sidebar)) == NULL);
-
   if (sidebar == self->sidebar)
     return;
+
+  if (sidebar)
+    g_return_if_fail (gtk_widget_get_parent (GTK_WIDGET (sidebar)) == NULL);
 
   if (tags_equal (sidebar, self->content)) {
     g_critical ("Trying to add sidebar with the tag '%s' to "
@@ -1090,11 +1190,11 @@ adw_navigation_split_view_set_content (AdwNavigationSplitView *self,
   g_return_if_fail (ADW_IS_NAVIGATION_SPLIT_VIEW (self));
   g_return_if_fail (content == NULL || ADW_IS_NAVIGATION_PAGE (content));
 
-  if (content)
-    g_return_if_fail (gtk_widget_get_parent (GTK_WIDGET (content)) == NULL);
-
   if (content == self->content)
     return;
+
+  if (content)
+    g_return_if_fail (gtk_widget_get_parent (GTK_WIDGET (content)) == NULL);
 
   if (tags_equal (self->sidebar, content)) {
     g_critical ("Trying to add content with the tag '%s' to "
@@ -1147,6 +1247,65 @@ adw_navigation_split_view_set_content (AdwNavigationSplitView *self,
                               G_CALLBACK (notify_visible_page_cb), self);
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_CONTENT]);
+}
+
+/**
+ * adw_navigation_split_view_get_sidebar_position:
+ * @self: a navigation split view
+ *
+ * Gets the sidebar position for @self.
+ *
+ * Returns: the sidebar position for @self
+ *
+ * Since: 1.7
+ */
+GtkPackType
+adw_navigation_split_view_get_sidebar_position (AdwNavigationSplitView *self)
+{
+  g_return_val_if_fail (ADW_IS_NAVIGATION_SPLIT_VIEW (self), GTK_PACK_START);
+
+  return self->sidebar_position;
+}
+
+/**
+ * adw_navigation_split_view_set_sidebar_position:
+ * @self: a navigation split view
+ * @position: the new position
+ *
+ * Sets the sidebar position for @self.
+ *
+ * If set to [enum@Gtk.PackType.start], the sidebar is displayed before the
+ * content, and the sidebar will be the root page when collapsed.
+ *
+ * If set to [enum@Gtk.PackType.end], the sidebar is displayed after the
+ * content, and the content will be the root page.
+ *
+ * Since: 1.7
+ */
+void
+adw_navigation_split_view_set_sidebar_position (AdwNavigationSplitView *self,
+                                                GtkPackType             position)
+{
+  g_return_if_fail (ADW_IS_NAVIGATION_SPLIT_VIEW (self));
+  g_return_if_fail (position <= GTK_PACK_END);
+
+  if (self->sidebar_position == position)
+    return;
+
+  self->sidebar_position = position;
+
+  if (self->collapsed) {
+    update_navigation_stack (self);
+  } else {
+    if (position == GTK_PACK_END)
+      gtk_widget_add_css_class (self->sidebar_bin, "end");
+    else
+      gtk_widget_remove_css_class (self->sidebar_bin, "end");
+
+    gtk_widget_queue_allocate (GTK_WIDGET (self));
+  }
+
+  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SIDEBAR_POSITION]);
 }
 
 /**
@@ -1256,12 +1415,21 @@ adw_navigation_split_view_set_show_content (AdwNavigationSplitView *self,
   self->changing_page = TRUE;
   g_idle_add_once ((GSourceOnceFunc) changing_page_done_cb, self);
 
-  if (show_content)
-    adw_navigation_view_push (ADW_NAVIGATION_VIEW (self->navigation_view),
-                              self->content);
-  else
-    adw_navigation_view_pop_to_page (ADW_NAVIGATION_VIEW (self->navigation_view),
-                                     self->sidebar);
+  if (self->sidebar_position == GTK_PACK_END) {
+    if (show_content)
+      adw_navigation_view_pop_to_page (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                       self->content);
+    else
+      adw_navigation_view_push (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                self->sidebar);
+  } else {
+    if (show_content)
+      adw_navigation_view_push (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                self->content);
+    else
+      adw_navigation_view_pop_to_page (ADW_NAVIGATION_VIEW (self->navigation_view),
+                                       self->sidebar);
+  }
 }
 
 /**

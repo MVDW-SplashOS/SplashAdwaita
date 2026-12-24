@@ -7,16 +7,18 @@
 
 #include "config.h"
 #include <glib/gi18n-lib.h>
-#include <appstream.h>
+#include <ministream.h>
 
 #include "adw-about-dialog.h"
 
 #include "adw-action-row.h"
 #include "adw-header-bar.h"
+#include "adw-link-row-private.h"
 #include "adw-marshalers.h"
 #include "adw-alert-dialog.h"
 #include "adw-navigation-view.h"
 #include "adw-preferences-group.h"
+#include "adw-style-manager.h"
 #include "adw-toast-overlay.h"
 
 /**
@@ -149,6 +151,15 @@
  * To add information about other modules, such as application dependencies or
  * data, use [method@AboutDialog.add_legal_section].
  *
+ * ## Other applications
+ *
+ * `AdwAboutDialog` can show links to your other apps at the end of the main
+ * page. To add them, use [method@AboutDialog.add_other_app].
+ *
+ * By default the other apps section will have "Other Apps by
+ * [property@AboutDialog:developer-name]" as its title. Use
+ * [property@AboutDialog:other-apps-title] to override it.
+ *
  * ## Constructing
  *
  * To make constructing an `AdwAboutDialog` as convenient as possible, you can
@@ -204,22 +215,39 @@ typedef struct {
 static const LicenseInfo gtk_license_info [] = {
   { NULL, NULL, NULL },
   { NULL, NULL, NULL },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU General Public License, version 2 or later"), "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html", "GPL-2.0-or-later" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU General Public License, version 3 or later"), "https://www.gnu.org/licenses/gpl-3.0.html", "GPL-3.0-or-later" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU Lesser General Public License, version 2.1 or later"), "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html", "LGPL-2.1-or-later" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU Lesser General Public License, version 3 or later"), "https://www.gnu.org/licenses/lgpl-3.0.html", "LGPL-3.0-or-later" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("BSD 2-Clause License"), "https://opensource.org/licenses/bsd-license.php", "BSD-2-Clause" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("The MIT License (MIT)"), "https://opensource.org/licenses/mit-license.php", "MIT" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("Artistic License 2.0"), "https://opensource.org/licenses/artistic-license-2.0.php", "Artistic-2.0" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU General Public License, version 2 only"), "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html", "GPL-2.0-only" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU General Public License, version 3 only"), "https://www.gnu.org/licenses/gpl-3.0.html", "GPL-3.0-only" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU Lesser General Public License, version 2.1 only"), "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html", "LGPL-2.1-only" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU Lesser General Public License, version 3 only"), "https://www.gnu.org/licenses/lgpl-3.0.html", "LGPL-3.0-only" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU Affero General Public License, version 3 or later"), "https://www.gnu.org/licenses/agpl-3.0.html", "AGPL-3.0-or-later" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("GNU Affero General Public License, version 3 only"), "https://www.gnu.org/licenses/agpl-3.0.html", "AGPL-3.0-only" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("BSD 3-Clause License"), "https://opensource.org/licenses/BSD-3-Clause", "BSD-3-Clause" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("Apache License, Version 2.0"), "https://opensource.org/licenses/Apache-2.0", "Apache-2.0" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("Mozilla Public License 2.0"), "https://opensource.org/licenses/MPL-2.0", "MPL-2.0" },
+  /* Translators: license name, shown in the legal section in about dialog */
   { N_("BSD Zero-Clause License"), "https://opensource.org/license/0bsd", "0BSD" }
 };
 /* Copied from GTK 4 for consistency with GtkAboutDialog. */
@@ -256,7 +284,7 @@ struct _AdwAboutDialog {
   GtkWidget *navigation_view;
   GtkWidget *toast_overlay;
   GtkWidget *main_scrolled_window;
-  GtkWidget *main_headerbar;
+  GtkWidget *main_title_revealer;
 
   GtkWidget *app_icon_image;
   GtkWidget *app_name_label;
@@ -283,6 +311,8 @@ struct _AdwAboutDialog {
   GtkWidget *legal_box;
   GtkWidget *acknowledgements_box;
 
+  GtkWidget *other_apps_group;
+
   char *application_icon;
   char *application_name;
   char *developer_name;
@@ -306,14 +336,19 @@ struct _AdwAboutDialog {
   GtkLicense license_type;
   GSList *legal_sections;
   gboolean has_custom_links;
+  char *other_apps_title;
 
   guint legal_showing_idle_id;
+  guint update_headerbar_idle_id;
+
+  char *appdata_resource_path;
 };
 
 G_DEFINE_FINAL_TYPE (AdwAboutDialog, adw_about_dialog, ADW_TYPE_DIALOG)
 
 enum {
   PROP_0,
+  PROP_APPDATA_RESOURCE_PATH,
   PROP_APPLICATION_ICON,
   PROP_APPLICATION_NAME,
   PROP_DEVELOPER_NAME,
@@ -334,6 +369,7 @@ enum {
   PROP_COPYRIGHT,
   PROP_LICENSE_TYPE,
   PROP_LICENSE,
+  PROP_OTHER_APPS_TITLE,
   LAST_PROP,
 };
 
@@ -358,50 +394,69 @@ static void
 free_legal_section (LegalSection *section)
 {
   g_free (section->title);
+  g_free (section->copyright);
   g_free (section->license);
   g_free (section);
 }
 
 static void
-update_headerbar_cb (AdwAboutDialog *self)
+update_headerbar_idle_cb (AdwAboutDialog *self)
 {
-  GtkAdjustment *adj;
+  graphene_rect_t bounds = {};
 
-  adj = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (self->main_scrolled_window));
+  self->update_headerbar_idle_id = 0;
 
-  adw_header_bar_set_show_title (ADW_HEADER_BAR (self->main_headerbar),
-                                 gtk_adjustment_get_value (adj) > 0);
+  if (!gtk_widget_compute_bounds (self->app_name_label, self->main_scrolled_window, &bounds)) {
+    gtk_revealer_set_reveal_child (GTK_REVEALER (self->main_title_revealer), FALSE);
+    return;
+  }
+
+  float target = bounds.origin.y + bounds.size.height;
+
+  gtk_revealer_set_reveal_child (GTK_REVEALER (self->main_title_revealer), target < 0);
 }
 
-static inline void
-activate_link (AdwAboutDialog *self,
-               const char     *uri)
+static void
+update_headerbar_cb (AdwAboutDialog *self)
 {
-  gboolean ret = FALSE;
-  g_signal_emit (self, signals[SIGNAL_ACTIVATE_LINK], 0, uri, &ret);
+  if (self->update_headerbar_idle_id)
+    return;
+
+  self->update_headerbar_idle_id =
+    g_idle_add_once ((GSourceOnceFunc) update_headerbar_idle_cb, self);
 }
 
 static gboolean
 activate_link_cb (AdwAboutDialog *self,
                   const char     *uri)
 {
-  activate_link (self, uri);
+  gboolean ret = FALSE;
 
-  return GDK_EVENT_STOP;
+  g_signal_emit (self, signals[SIGNAL_ACTIVATE_LINK], 0, uri, &ret);
+
+  return ret;
+}
+
+static gboolean
+row_activate_link_cb (AdwAboutDialog *self,
+                      AdwLinkRow     *row)
+{
+  const char *uri = adw_link_row_get_uri (row);
+  gboolean ret = FALSE;
+
+  g_signal_emit (self, signals[SIGNAL_ACTIVATE_LINK], 0, uri, &ret);
+
+  if (ret)
+    adw_link_row_set_visited (row, TRUE);
+
+  return ret;
 }
 
 static gboolean
 activate_link_default_cb (AdwAboutDialog *self,
                           const char     *uri)
 {
-  GtkUriLauncher *launcher = gtk_uri_launcher_new (uri);
-  GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (self));
-
-  gtk_uri_launcher_launch (launcher, GTK_WINDOW (root), NULL, NULL, NULL);
-
-  g_object_unref (launcher);
-
-  return GDK_EVENT_STOP;
+  return GDK_EVENT_PROPAGATE;
 }
 
 static void
@@ -411,6 +466,8 @@ legal_showing_idle_cb (AdwAboutDialog *self)
 
   if (GTK_IS_LABEL (focus) && !gtk_label_get_current_uri (GTK_LABEL (focus)))
     gtk_label_select_region (GTK_LABEL (focus), 0, 0);
+
+  self->legal_showing_idle_id = 0;
 }
 
 static void
@@ -418,15 +475,6 @@ legal_showing_cb (AdwAboutDialog *self)
 {
   self->legal_showing_idle_id =
     g_idle_add_once ((GSourceOnceFunc) legal_showing_idle_cb, self);
-
-  self->legal_showing_idle_id = 0;
-}
-
-static gboolean
-get_release_for_version (AsRelease  *rel,
-                         const char *version)
-{
-  return !g_strcmp0 (as_release_get_version (rel), version);
 }
 
 static void
@@ -486,9 +534,10 @@ parse_person (char      *person,
 }
 
 static void
-add_credits_section (GtkWidget   *box,
-                     const char  *title,
-                     char       **people)
+add_credits_section (AdwAboutDialog  *self,
+                     GtkWidget       *box,
+                     const char      *title,
+                     char           **people)
 {
   GtkWidget *group;
   char **person;
@@ -510,38 +559,28 @@ add_credits_section (GtkWidget   *box,
 
     parse_person (*person, &name, &link, &is_email);
 
-    row = adw_action_row_new ();
+    if (link)
+      row = adw_link_row_new ();
+    else
+      row = adw_action_row_new ();
+
     adw_preferences_row_set_use_markup (ADW_PREFERENCES_ROW (row), FALSE);
     adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), name);
     adw_preferences_group_add (ADW_PREFERENCES_GROUP (group), row);
 
     if (link) {
-      GtkWidget *image = g_object_new (GTK_TYPE_IMAGE,
-                                       "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION,
-                                       NULL);
-
-      if (is_email)
-        gtk_image_set_from_icon_name (GTK_IMAGE (image), "adw-mail-send-symbolic");
-      else
-        gtk_image_set_from_icon_name (GTK_IMAGE (image), "adw-external-link-symbolic");
-
-      adw_action_row_add_suffix (ADW_ACTION_ROW (row), image);
-      gtk_list_box_row_set_activatable (GTK_LIST_BOX_ROW (row), TRUE);
-      gtk_actionable_set_action_name (GTK_ACTIONABLE (row), "about.show-url");
-
       if (is_email) {
-        char *escaped = g_uri_escape_string (link, NULL, FALSE);
-        char *mailto = g_strconcat ("mailto:", escaped, NULL);
+        char *mailto = g_strconcat ("mailto:", link, NULL);
 
-        gtk_actionable_set_action_target (GTK_ACTIONABLE (row), "s", mailto);
+        adw_link_row_set_uri (ADW_LINK_ROW (row), mailto);
 
         g_free (mailto);
-        g_free (escaped);
       } else {
-        gtk_actionable_set_action_target (GTK_ACTIONABLE (row), "s", link);
+        adw_link_row_set_uri (ADW_LINK_ROW (row), link);
       }
 
-      gtk_widget_set_tooltip_text (row, link);
+      g_signal_connect_swapped (row, "activate-link",
+                                G_CALLBACK (row_activate_link_cb), self);
     }
 
     g_free (name);
@@ -568,16 +607,21 @@ update_credits (AdwAboutDialog *self)
   else
     translators = NULL;
 
-  add_credits_section (self->credits_box, _("Code by"),          self->developers);
-  add_credits_section (self->credits_box, _("Design by"),        self->designers);
-  add_credits_section (self->credits_box, _("Artwork by"),       self->artists);
-  add_credits_section (self->credits_box, _("Documentation by"), self->documenters);
-  add_credits_section (self->credits_box, _("Translated by"),    translators);
+  /* Translators: developers section title in credits */
+  add_credits_section (self, self->credits_box, _("Code by"),          self->developers);
+  /* Translators: designers section title in credits */
+  add_credits_section (self, self->credits_box, _("Design by"),        self->designers);
+  /* Translators: artists section title in credits */
+  add_credits_section (self, self->credits_box, _("Artwork by"),       self->artists);
+  /* Translators: documenters section title in credits */
+  add_credits_section (self, self->credits_box, _("Documentation by"), self->documenters);
+  /* Translators: translators section title in credits */
+  add_credits_section (self, self->credits_box, _("Translated by"),    translators);
 
   for (l = self->credit_sections; l; l = l->next) {
     CreditsSection *section = l->data;
 
-    add_credits_section (self->credits_box, section->name, section->people);
+    add_credits_section (self, self->credits_box, section->name, section->people);
   }
 
   g_strfreev (translators);
@@ -598,9 +642,9 @@ get_license_text (GtkLicense  license_type,
   if (license_type == GTK_LICENSE_CUSTOM)
     return g_strdup (license);
 
-  /* Translators: this is the license preamble; the string at the end
-   * contains the name of the license as link text.
-   */
+  /* Translators: this is the license preamble. The 2 variables are the link to
+     the license and its name. Names are translatable separately, links are
+     hardcoded. */
   return g_strdup_printf (_("This application comes with absolutely no warranty. See the <a href=\"%s\">%s</a> for details."),
                           gtk_license_info[license_type].url,
                           _(gtk_license_info[license_type].name));
@@ -678,10 +722,17 @@ update_legal (AdwAboutDialog *self)
     gtk_box_remove (GTK_BOX (self->legal_box), widget);
 
   /* We only want to show the default title if there's more than one section */
-  if (self->legal_sections)
+  if (self->legal_sections) {
+    /* Translators: Shown in the legal page when there are multiple sections, in
+       that case this is the title of the first section, while subsequent titles
+       are app-provided. For example:
+       This Application: Copyright, license.
+       Dependency 1: Copyright, license.
+       Dependency 2: Copyright, license.*/
     default_section.title = _("This Application");
-  else
+  } else {
     default_section.title = NULL;
+  }
 
   default_section.copyright = self->copyright;
   default_section.license_type = self->license_type;
@@ -981,6 +1032,8 @@ update_release_notes (AdwAboutDialog *self)
     version = self->version;
 
   if (version) {
+    /* Translators: title on the "What's new" page. The variable is the
+       specified version: e.g. "Version 1.2.3" */
     char *heading = g_strdup_printf (_("Version %s"), version);
 
     gtk_text_buffer_insert_with_tags_by_name (self->release_notes_buffer,
@@ -1002,17 +1055,28 @@ update_release_notes (AdwAboutDialog *self)
     char *position;
     g_markup_parse_context_get_position (context, &line_number, &char_number);
 
-    g_critical ("Unable to parse release notes: %s at line %d, char %d", error->message, line_number, char_number);
+    /* Translators: error message printed when release notes are invalid.
+       The first variable is error message, then the two numbers are line number
+       and the character number within the line. */
+    g_critical (_("Unable to parse release notes: %s at line %d, char %d"),
+                error->message, line_number, char_number);
 
     gtk_text_buffer_set_text (self->release_notes_buffer, "", -1);
     gtk_text_buffer_get_start_iter (self->release_notes_buffer, &pdata.iter);
 
+    /* Translators: this is an error message, displayed when the release notes
+       are invalid. It will appear in the UI, instead of release notes.
+       The error message will be on the next line, followed by the
+       "Line: %d, character: %d" string. */
     gtk_text_buffer_insert (self->release_notes_buffer, &pdata.iter, _("Unable to parse release notes:"), -1);
     gtk_text_buffer_insert (self->release_notes_buffer, &pdata.iter, "\n", -1);
 
     gtk_text_buffer_insert (self->release_notes_buffer, &pdata.iter, error->message, -1);
     gtk_text_buffer_insert (self->release_notes_buffer, &pdata.iter, "\n", -1);
 
+    /* Translators: shown after the error when release notes couldn't be parsed.
+       The first variable is the line number, the second one is the position
+       within the line. */
     position = g_strdup_printf (_("Line: %d, character: %d"), line_number, char_number);
     gtk_text_buffer_insert (self->release_notes_buffer, &pdata.iter, position, -1);
 
@@ -1069,6 +1133,154 @@ update_support (AdwAboutDialog *self)
 }
 
 static void
+populate_from_appdata (AdwAboutDialog *self)
+{
+  GBytes *resource;
+  gsize resource_len;
+  const guchar *resource_data;
+  MsComponent *component;
+  char *application_id;
+  guint releases_len;
+  const MsRelease **releases;
+  const char *name, *developer_name, *project_license;
+  const char *issue_url, *support_url, *website_url;
+  GError *error = NULL;
+
+  g_assert (self->appdata_resource_path != NULL);
+  resource = g_resources_lookup_data (self->appdata_resource_path, G_RESOURCE_LOOKUP_FLAGS_NONE, &error);
+  if (!resource) {
+    g_error ("Could not read metadata file: %s", error->message);
+    g_clear_error (&error);
+  }
+  resource_data = g_bytes_get_data (resource, &resource_len);
+
+
+  component = ms_component_new_from_xml_data (resource_data, resource_len, &error);
+  if (!component) {
+    g_error ("Could not parse metadata file: %s", error->message);
+    g_clear_error (&error);
+  }
+
+  application_id = g_strdup (ms_component_get_id (component));
+
+  if (g_str_has_suffix (application_id, ".desktop")) {
+    const char **desktop_launchables;
+    char *appid_desktop;
+
+    desktop_launchables = ms_component_get_desktop_launchables (component);
+    appid_desktop = g_strconcat (application_id, ".desktop", NULL);
+
+    if (!desktop_launchables || !g_strv_contains (desktop_launchables, appid_desktop))
+      application_id[strlen(application_id) - 8] = '\0';
+
+    g_free (appid_desktop);
+  }
+
+  releases = ms_component_get_releases (component, &releases_len);
+
+  if (self->release_notes_version && *self->release_notes_version) {
+    gboolean found_release = FALSE;
+    for (guint i = 0; i < releases_len; i++) {
+        const char *release_notes, *version;
+
+        version = ms_release_get_version (releases[i]);
+        if (g_strcmp0 (version, self->release_notes_version) != 0)
+            continue;
+
+        release_notes = ms_release_get_description (releases[i]);
+        if (release_notes)
+            adw_about_dialog_set_release_notes (self, release_notes);
+
+        found_release = TRUE;
+        break;
+    }
+    if (!found_release)
+        g_critical ("No valid release found for version %s", self->release_notes_version);
+  }
+
+  if (releases_len > 0) {
+    const char *version = ms_release_get_version (releases[0]);
+
+    if (version)
+      adw_about_dialog_set_version (self, version);
+  }
+
+  name = ms_component_get_name (component);
+  project_license = ms_component_get_project_license (component);
+  issue_url = ms_component_get_bugtracker_uri (component);
+  support_url = ms_component_get_help_uri (component);
+  website_url = ms_component_get_homepage_uri (component);
+  developer_name = ms_component_get_developer_name (component);
+
+  adw_about_dialog_set_application_icon (self, application_id);
+
+  if (name)
+    adw_about_dialog_set_application_name (self, name);
+
+  if (developer_name)
+    adw_about_dialog_set_developer_name (self, developer_name);
+
+  if (project_license) {
+    int i;
+
+    for (i = 0; i < G_N_ELEMENTS (gtk_license_info); i++) {
+      if (g_strcmp0 (gtk_license_info[i].spdx_id, project_license) == 0) {
+        adw_about_dialog_set_license_type (self, (GtkLicense) i);
+        break;
+      }
+    }
+
+    /* Handle deprecated SPDX IDs */
+    for (i = 0; i < G_N_ELEMENTS (license_aliases); i++) {
+      if (g_strcmp0 (license_aliases[i].spdx_id, project_license) == 0) {
+        adw_about_dialog_set_license_type (self, license_aliases[i].license);
+        break;
+      }
+    }
+
+    if (adw_about_dialog_get_license_type (self) == GTK_LICENSE_UNKNOWN)
+      adw_about_dialog_set_license_type (self, GTK_LICENSE_CUSTOM);
+  }
+
+  if (issue_url)
+    adw_about_dialog_set_issue_url (self, issue_url);
+
+  if (support_url)
+    adw_about_dialog_set_support_url (self, support_url);
+
+  if (website_url)
+    adw_about_dialog_set_website (self, website_url);
+
+  g_free (application_id);
+  ms_component_unref (component);
+  g_bytes_unref (resource);
+}
+
+static void
+update_other_apps_title (AdwAboutDialog *self)
+{
+  if (self->other_apps_title && *self->other_apps_title) {
+    adw_preferences_group_set_title (ADW_PREFERENCES_GROUP (self->other_apps_group),
+                                     self->other_apps_title);
+  } else if (self->developer_name && *self->developer_name) {
+    /* Translators: app developers can showcase their other apps in the about
+       dialog. This is the title of that section. The variable is the developer
+       name. */
+    char *other_apps_title = g_strdup_printf (_("Other Apps by %s"), self->developer_name);
+    adw_preferences_group_set_title (ADW_PREFERENCES_GROUP (self->other_apps_group),
+                                     other_apps_title);
+    g_free (other_apps_title);
+  } else {
+    /* Translators: app developers can showcase their other apps in the about
+       dialog. This is the title of that section when the developer name has not
+       been specified. */
+    const char *other_apps_title = _("Other Apps");
+    adw_preferences_group_set_title (ADW_PREFERENCES_GROUP (self->other_apps_group),
+                                     other_apps_title);
+  }
+}
+
+static void
 adw_about_dialog_get_property (GObject    *object,
                                guint       prop_id,
                                GValue     *value,
@@ -1077,6 +1289,9 @@ adw_about_dialog_get_property (GObject    *object,
   AdwAboutDialog *self = ADW_ABOUT_DIALOG (object);
 
   switch (prop_id) {
+  case PROP_APPDATA_RESOURCE_PATH:
+    g_value_set_string (value, adw_about_dialog_get_appdata_resource_path (self));
+    break;
   case PROP_APPLICATION_ICON:
     g_value_set_string (value, adw_about_dialog_get_application_icon (self));
     break;
@@ -1137,6 +1352,9 @@ adw_about_dialog_get_property (GObject    *object,
   case PROP_LICENSE:
     g_value_set_string (value, adw_about_dialog_get_license (self));
     break;
+  case PROP_OTHER_APPS_TITLE:
+    g_value_set_string (value, adw_about_dialog_get_other_apps_title (self));
+    break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
   }
@@ -1151,6 +1369,9 @@ adw_about_dialog_set_property (GObject      *object,
   AdwAboutDialog *self = ADW_ABOUT_DIALOG (object);
 
   switch (prop_id) {
+  case PROP_APPDATA_RESOURCE_PATH:
+    g_set_str (&self->appdata_resource_path, g_value_get_string (value));
+    break;
   case PROP_APPLICATION_ICON:
     adw_about_dialog_set_application_icon (self, g_value_get_string (value));
     break;
@@ -1211,9 +1432,23 @@ adw_about_dialog_set_property (GObject      *object,
   case PROP_LICENSE:
     adw_about_dialog_set_license (self, g_value_get_string (value));
     break;
+  case PROP_OTHER_APPS_TITLE:
+    adw_about_dialog_set_other_apps_title (self, g_value_get_string (value));
+    break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
   }
+}
+
+static void
+adw_about_dialog_constructed (GObject *object)
+{
+  AdwAboutDialog *self = ADW_ABOUT_DIALOG (object);
+
+  G_OBJECT_CLASS (adw_about_dialog_parent_class)->constructed (object);
+
+  if (self->appdata_resource_path)
+    populate_from_appdata (self);
 }
 
 static void
@@ -1222,6 +1457,7 @@ adw_about_dialog_dispose (GObject *object)
   AdwAboutDialog *self = ADW_ABOUT_DIALOG (object);
 
   g_clear_handle_id (&self->legal_showing_idle_id, g_source_remove);
+  g_clear_handle_id (&self->update_headerbar_idle_id, g_source_remove);
 
   G_OBJECT_CLASS (adw_about_dialog_parent_class)->dispose (object);
 }
@@ -1253,34 +1489,12 @@ adw_about_dialog_finalize (GObject *object)
 
   g_free (self->copyright);
   g_free (self->license);
+  g_free (self->other_apps_title);
   g_slist_free_full (self->legal_sections, (GDestroyNotify) free_legal_section);
 
+  g_free (self->appdata_resource_path);
+
   G_OBJECT_CLASS (adw_about_dialog_parent_class)->finalize (object);
-}
-
-static void
-show_url_cb (AdwAboutDialog *self,
-             const char     *action_name,
-             GVariant       *params)
-{
-  const char *url = g_variant_get_string (params, NULL);
-
-  activate_link (self, url);
-}
-
-static void
-show_url_property_cb (AdwAboutDialog *self,
-                      const char     *action_name,
-                      GVariant       *params)
-{
-  const char *property = g_variant_get_string (params, NULL);
-  char *url;
-
-  g_object_get (self, property, &url, NULL);
-
-  activate_link (self, url);
-
-  g_free (url);
 }
 
 static void
@@ -1299,6 +1513,8 @@ copy_property_cb (AdwAboutDialog *self,
     gdk_clipboard_set_text (clipboard, value);
 
     adw_toast_overlay_add_toast (ADW_TOAST_OVERLAY (self->toast_overlay),
+                                 /* Translators: shown in a toast in response
+                                    to copying version or debug information */
                                  adw_toast_new (_("Copied to clipboard")));
   }
 
@@ -1326,11 +1542,13 @@ save_debug_info_dialog_cb (GtkFileDialog  *dialog,
                              &error);
 
     if (error) {
+      /* Translators: error message, shown when saving debug info fails */
       AdwDialog *alert = adw_alert_dialog_new (_("Unable to save debugging information"),
                                                NULL);
       adw_alert_dialog_format_body (ADW_ALERT_DIALOG (alert),
                                     "%s", error->message);
       adw_alert_dialog_add_response (ADW_ALERT_DIALOG (alert),
+                                     /* Translators: label of the close button in an error dialog */
                                      "close", _("Close"));
 
       adw_dialog_present (alert, GTK_WIDGET (self));
@@ -1348,6 +1566,7 @@ save_debug_info_cb (AdwAboutDialog *self)
   GtkFileDialog *dialog = gtk_file_dialog_new ();
   GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (self));
 
+  /* Translators: title of the file chooser that appears when saving debug info */
   gtk_file_dialog_set_title (dialog, _("Save debugging information"));
   gtk_file_dialog_set_initial_name (dialog, self->debug_info_filename);
 
@@ -1379,10 +1598,30 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
 
+  object_class->constructed = adw_about_dialog_constructed;
   object_class->dispose = adw_about_dialog_dispose;
   object_class->finalize = adw_about_dialog_finalize;
   object_class->get_property = adw_about_dialog_get_property;
   object_class->set_property = adw_about_dialog_set_property;
+
+  /**
+   * AdwAboutDialog:appdata-resource-path:
+   *
+   * The path to the Appstream metadata resource.
+   *
+   * If provided, the dialog will be constructed from it.
+   *
+   * See [ctor@AboutDialog.new_from_appdata].
+   *
+   * If [property@AboutDialog:release-notes-version] is set, release notes will
+   * be set from the AppStream release description for that version.
+   *
+   * Since: 1.9
+   */
+  props[PROP_APPDATA_RESOURCE_PATH] =
+    g_param_spec_string ("appdata-resource-path", NULL, NULL,
+                         NULL,
+                         G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
 
   /**
    * AdwAboutDialog:application-icon:
@@ -1471,7 +1710,7 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
   props[PROP_RELEASE_NOTES_VERSION] =
     g_param_spec_string ("release-notes-version", NULL, NULL,
                          "",
-                         G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+                         G_PARAM_READWRITE | G_PARAM_CONSTRUCT | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
   /**
    * AdwAboutDialog:release-notes:
@@ -1633,7 +1872,7 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
   props[PROP_DEVELOPERS] =
       g_param_spec_boxed ("developers", NULL, NULL,
                           G_TYPE_STRV,
-                          G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY);
+                          G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
   /**
    * AdwAboutDialog:designers:
@@ -1659,7 +1898,7 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
   props[PROP_DESIGNERS] =
       g_param_spec_boxed ("designers", NULL, NULL,
                           G_TYPE_STRV,
-                          G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY);
+                          G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
   /**
    * AdwAboutDialog:artists:
@@ -1685,7 +1924,7 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
   props[PROP_ARTISTS] =
       g_param_spec_boxed ("artists", NULL, NULL,
                           G_TYPE_STRV,
-                          G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY);
+                          G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
   /**
    * AdwAboutDialog:documenters:
@@ -1772,11 +2011,11 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
    *
    * If the application's license is not in the list,
    * [property@AboutDialog:license] can be used instead. The license type will
-   * be automatically set to `GTK_LICENSE_CUSTOM` in that case.
+   * be automatically set to [enum@Gtk.License.custom] in that case.
    *
-   * If set to `GTK_LICENSE_UNKNOWN`, no information will be displayed.
+   * If set to [enum@Gtk.License.unknown], no information will be displayed.
    *
-   * If the license type is different from `GTK_LICENSE_CUSTOM`.
+   * If the license type is different from [enum@Gtk.License.custom].
    * [property@AboutDialog:license] will be cleared out.
    *
    * The license description will be displayed on the Legal page, below the
@@ -1802,7 +2041,7 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
    * via [property@AboutDialog:license-type].
    *
    * When set, [property@AboutDialog:license-type] will be set to
-   * `GTK_LICENSE_CUSTOM`.
+   * [enum@Gtk.License.custom].
    *
    * The license text will be displayed on the Legal page, below the copyright
    * information.
@@ -1816,6 +2055,22 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
    */
   props[PROP_LICENSE] =
     g_param_spec_string ("license", NULL, NULL,
+                         "",
+                         G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+  /**
+   * AdwAboutDialog:other-apps-title:
+   *
+   * The "Other apps" section title.
+   *
+   * If not set, the section will say "Other Apps by (developer name)".
+   *
+   * See [method@AboutDialog.add_other_app].
+   *
+   * Since: 1.10
+   */
+  props[PROP_OTHER_APPS_TITLE] =
+    g_param_spec_string ("other-apps-title", NULL, NULL,
                          "",
                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
@@ -1859,7 +2114,7 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
   gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, navigation_view);
   gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, toast_overlay);
   gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, main_scrolled_window);
-  gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, main_headerbar);
+  gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, main_title_revealer);
 
   gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, app_icon_image);
   gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, app_name_label);
@@ -1886,13 +2141,12 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
   gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, legal_box);
   gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, acknowledgements_box);
 
+  gtk_widget_class_bind_template_child (widget_class, AdwAboutDialog, other_apps_group);
+
   gtk_widget_class_bind_template_callback (widget_class, activate_link_cb);
+  gtk_widget_class_bind_template_callback (widget_class, row_activate_link_cb);
   gtk_widget_class_bind_template_callback (widget_class, legal_showing_cb);
 
-  gtk_widget_class_install_action (widget_class, "about.show-url", "s",
-                                   (GtkWidgetActionActivateFunc) show_url_cb);
-  gtk_widget_class_install_action (widget_class, "about.show-url-property", "s",
-                                   (GtkWidgetActionActivateFunc) show_url_property_cb);
   gtk_widget_class_install_action (widget_class, "about.copy-property", "s",
                                    (GtkWidgetActionActivateFunc) copy_property_cb);
   gtk_widget_class_install_action (widget_class, "about.save-debug-info", NULL,
@@ -1900,12 +2154,18 @@ adw_about_dialog_class_init (AdwAboutDialogClass *klass)
 
   gtk_widget_class_add_binding (widget_class, GDK_KEY_S, GDK_CONTROL_MASK,
                                 save_debug_info_shortcut_cb, NULL);
+
+  g_type_ensure (ADW_TYPE_LINK_ROW);
 }
 
 static void
 adw_about_dialog_init (AdwAboutDialog *self)
 {
+  GdkDisplay *display = gtk_widget_get_display (GTK_WIDGET (self));
+  AdwStyleManager *manager = adw_style_manager_get_for_display (display);
+  GtkTextTag *code_tag;
   GtkAdjustment *adj;
+
   self->application_icon = g_strdup ("");
   self->application_name = g_strdup ("");
   self->developer_name = g_strdup ("");
@@ -1921,15 +2181,14 @@ adw_about_dialog_init (AdwAboutDialog *self)
   self->copyright = g_strdup ("");
   self->license = g_strdup ("");
   self->translator_credits = g_strdup ("");
+  self->other_apps_title = g_strdup ("");
 
   gtk_widget_init_template (GTK_WIDGET (self));
 
   gtk_text_buffer_create_tag (self->release_notes_buffer, "em",
                               "style", PANGO_STYLE_ITALIC,
                               NULL);
-  gtk_text_buffer_create_tag (self->release_notes_buffer, "code",
-                              "family", "monospace",
-                              NULL);
+  code_tag = gtk_text_buffer_create_tag (self->release_notes_buffer, "code", NULL);
   gtk_text_buffer_create_tag (self->release_notes_buffer, "bullet",
                               "font-features", "tnum=1",
                               "left-margin", 24,
@@ -1941,6 +2200,8 @@ adw_about_dialog_init (AdwAboutDialog *self)
   gtk_text_buffer_create_tag (self->release_notes_buffer, "heading",
                               "weight", PANGO_WEIGHT_BOLD,
                               NULL);
+
+  g_object_bind_property (manager, "monospace-font-name", code_tag, "font", G_BINDING_SYNC_CREATE);
 
   adj = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (self->main_scrolled_window));
 
@@ -1984,7 +2245,7 @@ adw_about_dialog_new (void)
  * * [property@AboutDialog:issue-url] is set from the `<url type="bugtracker">`
  * * [property@AboutDialog:license-type] is set from the `<project_license>`.
  *     If the license type retrieved from AppStream is not listed in
- *     [enum@Gtk.License], it will be set to `GTK_LICENCE_CUSTOM`.
+ *     [enum@Gtk.License], it will be set to [enum@Gtk.License.custom].
  *
  * If @release_notes_version is not `NULL`,
  * [property@AboutDialog:release-notes-version] is set to match it, while
@@ -1999,151 +2260,15 @@ AdwDialog *
 adw_about_dialog_new_from_appdata (const char *resource_path,
                                    const char *release_notes_version)
 {
-  AdwAboutDialog *self;
-  GFile *appdata_file;
-  char *appdata_uri;
-  AsMetadata *metadata;
-  GPtrArray *releases;
-  AsComponent *component;
-  char *application_id;
-  const char *name, *developer_name, *project_license;
-  const char *issue_url, *support_url, *website_url;
-  GError *error = NULL;
+  g_return_val_if_fail (resource_path != NULL, NULL);
 
-  g_return_val_if_fail (resource_path, NULL);
+  if (!release_notes_version)
+    release_notes_version = "";
 
-  appdata_uri = g_strconcat ("resource://", resource_path, NULL);
-  appdata_file = g_file_new_for_uri (appdata_uri);
-
-  self = ADW_ABOUT_DIALOG (adw_about_dialog_new ());
-  metadata = as_metadata_new ();
-
-  if (!as_metadata_parse_file (metadata, appdata_file, AS_FORMAT_KIND_UNKNOWN, &error)) {
-    g_error ("Could not parse metadata file: %s", error->message);
-    g_clear_error (&error);
-  }
-
-  component = as_metadata_get_component (metadata);
-
-  if (component == NULL)
-    g_error ("Could not find valid AppStream metadata");
-
-  application_id = g_strdup (as_component_get_id (component));
-
-  if (g_str_has_suffix (application_id, ".desktop")) {
-    AsLaunchable *launchable;
-    char *appid_desktop;
-    GPtrArray *entries = NULL;
-
-    launchable = as_component_get_launchable (component,
-                                              AS_LAUNCHABLE_KIND_DESKTOP_ID);
-
-    if (launchable)
-      entries = as_launchable_get_entries (launchable);
-
-    appid_desktop = g_strconcat (application_id, ".desktop", NULL);
-
-    if (!entries || !g_ptr_array_find_with_equal_func (entries, appid_desktop,
-                                                       g_str_equal, NULL))
-      application_id[strlen(application_id) - 8] = '\0';
-
-    g_free (appid_desktop);
-  }
-
-#if AS_CHECK_VERSION (1, 0, 0)
-  releases = as_release_list_get_entries (as_component_get_releases_plain (component));
-#else
-  releases = as_component_get_releases (component);
-#endif
-
-  if (release_notes_version) {
-    guint release_index = 0;
-
-    if (g_ptr_array_find_with_equal_func (releases, release_notes_version,
-                                         (GEqualFunc) get_release_for_version,
-                                         &release_index)) {
-      AsRelease *notes_release;
-      const char *release_notes, *version;
-
-      notes_release = g_ptr_array_index (releases, release_index);
-
-      release_notes = as_release_get_description (notes_release);
-      version = as_release_get_version (notes_release);
-
-      if (release_notes && version) {
-        adw_about_dialog_set_release_notes (self, release_notes);
-        adw_about_dialog_set_release_notes_version (self, version);
-      }
-    } else {
-      g_critical ("No valid release found for version %s", release_notes_version);
-    }
-  }
-
-  if (releases->len > 0) {
-    AsRelease *latest_release = g_ptr_array_index (releases, 0);
-    const char *version = as_release_get_version (latest_release);
-
-    if (version)
-      adw_about_dialog_set_version (self, version);
-  }
-
-  name = as_component_get_name (component);
-  project_license = as_component_get_project_license (component);
-  issue_url = as_component_get_url (component, AS_URL_KIND_BUGTRACKER);
-  support_url = as_component_get_url (component, AS_URL_KIND_HELP);
-  website_url = as_component_get_url (component, AS_URL_KIND_HOMEPAGE);
-
-#if AS_CHECK_VERSION (0, 16, 4)
-  developer_name = as_developer_get_name (as_component_get_developer (component));
-#else
-  developer_name = as_component_get_developer_name (component);
-#endif
-
-  adw_about_dialog_set_application_icon (self, application_id);
-
-  if (name)
-    adw_about_dialog_set_application_name (self, name);
-
-  if (developer_name)
-    adw_about_dialog_set_developer_name (self, developer_name);
-
-  if (project_license) {
-    int i;
-
-    for (i = 0; i < G_N_ELEMENTS (gtk_license_info); i++) {
-      if (g_strcmp0 (gtk_license_info[i].spdx_id, project_license) == 0) {
-        adw_about_dialog_set_license_type (self, (GtkLicense) i);
-        break;
-      }
-    }
-
-    /* Handle deprecated SPDX IDs */
-    for (i = 0; i < G_N_ELEMENTS (license_aliases); i++) {
-      if (g_strcmp0 (license_aliases[i].spdx_id, project_license) == 0) {
-        adw_about_dialog_set_license_type (self, license_aliases[i].license);
-        break;
-      }
-    }
-
-    if (adw_about_dialog_get_license_type (self) == GTK_LICENSE_UNKNOWN)
-      adw_about_dialog_set_license_type (self, GTK_LICENSE_CUSTOM);
-  }
-
-  if (issue_url)
-    adw_about_dialog_set_issue_url (self, issue_url);
-
-  if (support_url)
-    adw_about_dialog_set_support_url (self, support_url);
-
-  if (website_url)
-    adw_about_dialog_set_website (self, website_url);
-
-  g_object_unref (appdata_file);
-  g_object_unref (metadata);
-  g_free (application_id);
-  g_free (appdata_uri);
-
-  return ADW_DIALOG (self);
+  return g_object_new (ADW_TYPE_ABOUT_DIALOG,
+                       "appdata-resource-path", resource_path,
+                       "release-notes-version", release_notes_version,
+                       NULL);
 }
 
 /**
@@ -2189,6 +2314,24 @@ adw_about_dialog_set_application_icon (AdwAboutDialog *self,
                           application_icon && *application_icon);
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_APPLICATION_ICON]);
+}
+
+/**
+ * adw_about_dialog_get_appdata_resource_path:
+ * @self: an about dialog
+ *
+ * Gets the AppStream metadata resource path for @self.
+ *
+ * Returns: (nullable): the resource path
+ *
+ * Since: 1.9
+ */
+const char *
+adw_about_dialog_get_appdata_resource_path (AdwAboutDialog *self)
+{
+  g_return_val_if_fail (ADW_IS_ABOUT_DIALOG (self), NULL);
+
+  return self->appdata_resource_path;
 }
 
 /**
@@ -2282,6 +2425,8 @@ adw_about_dialog_set_developer_name (AdwAboutDialog *self,
 
   gtk_widget_set_visible (self->developer_name_label,
                           developer_name && *developer_name);
+
+  update_other_apps_title (self);
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_DEVELOPER_NAME]);
 }
@@ -2657,27 +2802,18 @@ adw_about_dialog_add_link (AdwAboutDialog *self,
                            const char     *url)
 {
   GtkWidget *row;
-  GtkWidget *image;
 
   g_return_if_fail (ADW_IS_ABOUT_DIALOG (self));
   g_return_if_fail (title != NULL);
   g_return_if_fail (url != NULL);
 
-  row = adw_action_row_new ();
+  row = adw_link_row_new ();
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), title);
   adw_preferences_row_set_use_underline (ADW_PREFERENCES_ROW (row), TRUE);
+  adw_link_row_set_uri (ADW_LINK_ROW (row), url);
 
-  image = g_object_new (GTK_TYPE_IMAGE,
-                        "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION,
-                        "icon-name", "adw-external-link-symbolic",
-                        NULL);
-  adw_action_row_add_suffix (ADW_ACTION_ROW (row), image);
-
-  gtk_list_box_row_set_activatable (GTK_LIST_BOX_ROW (row), TRUE);
-  gtk_actionable_set_action_name (GTK_ACTIONABLE (row), "about.show-url");
-  gtk_actionable_set_action_target (GTK_ACTIONABLE (row), "s", url);
-
-  gtk_widget_set_tooltip_text (row, url);
+  g_signal_connect_swapped (row, "activate-link",
+                            G_CALLBACK (row_activate_link_cb), self);
 
   adw_preferences_group_add (ADW_PREFERENCES_GROUP (self->links_group), row);
 
@@ -3046,7 +3182,8 @@ adw_about_dialog_get_translator_credits (AdwAboutDialog *self)
  * should be marked as translatable.
  *
  * The string may contain email addresses and URLs, see the introduction for
- * more details.
+ * more details. When there is more than one translator, they must be
+ * separated by a newline in the same string.
  *
  * See also:
  *
@@ -3114,7 +3251,11 @@ adw_about_dialog_add_credit_section (AdwAboutDialog  *self,
 
   self->credit_sections = g_slist_append (self->credit_sections, section);
 
-  update_credits (self);
+  add_credits_section (self, self->credits_box, section->name, section->people);
+
+  gtk_widget_set_visible (self->credits_box, TRUE);
+
+  update_credits_legal_group (self);
 }
 
 /**
@@ -3151,7 +3292,7 @@ adw_about_dialog_add_acknowledgement_section (AdwAboutDialog  *self,
   g_return_if_fail (ADW_IS_ABOUT_DIALOG (self));
   g_return_if_fail (people != NULL);
 
-  add_credits_section (self->acknowledgements_box, name, (char **) people);
+  add_credits_section (self, self->acknowledgements_box, name, (char **) people);
 
   gtk_widget_set_visible (self->acknowledgements_box, TRUE);
 
@@ -3236,11 +3377,12 @@ adw_about_dialog_get_license_type (AdwAboutDialog *self)
  *
  * If the application's license is not in the list,
  * [property@AboutDialog:license] can be used instead. The license type will be
- * automatically set to `GTK_LICENSE_CUSTOM` in that case.
+ * automatically set to [enum@Gtk.License.custom] in that case.
  *
- * If @license_type is `GTK_LICENSE_UNKNOWN`, no information will be displayed.
+ * If @license_type is [enum@Gtk.License.unknown], no information will be
+ * displayed.
  *
- * If @license_type is different from `GTK_LICENSE_CUSTOM`.
+ * If @license_type is different from [enum@Gtk.License.custom].
  * [property@AboutDialog:license] will be cleared out.
  *
  * The license description will be displayed on the Legal page, below the
@@ -3302,7 +3444,7 @@ adw_about_dialog_get_license (AdwAboutDialog *self)
  * [property@AboutDialog:license-type].
  *
  * When set, [property@AboutDialog:license-type] will be set to
- * `GTK_LICENSE_CUSTOM`.
+ * [enum@Gtk.License.custom].
  *
  * The license text will be displayed on the Legal page, below the copyright
  * information.
@@ -3410,7 +3552,123 @@ adw_about_dialog_add_legal_section (AdwAboutDialog *self,
 
   self->legal_sections = g_slist_append (self->legal_sections, section);
 
-  update_legal (self);
+  append_legal_section (self, section, TRUE);
+
+  gtk_widget_set_visible (self->legal_box, TRUE);
+
+  update_credits_legal_group (self);
+}
+
+/**
+ * adw_about_dialog_get_other_apps_title:
+ * @self: an about dialog
+ *
+ * Gets The other apps section title for @self.
+ *
+ * Returns: the section title
+ *
+ * Since: 1.10
+ */
+const char *
+adw_about_dialog_get_other_apps_title (AdwAboutDialog *self)
+{
+  g_return_val_if_fail (ADW_IS_ABOUT_DIALOG (self), NULL);
+
+  return self->other_apps_title;
+}
+
+/**
+ * adw_about_dialog_set_other_apps_title:
+ * @self: an about dialog
+ * @title: the new title
+ *
+ * Sets the "Other apps" section title for @self.
+ *
+ * If not set, the section will say "Other Apps by (developer name)".
+ *
+ * See [method@AboutDialog.add_other_app].
+ *
+ * Since: 1.10
+ */
+void
+adw_about_dialog_set_other_apps_title (AdwAboutDialog *self,
+                                       const char     *title)
+{
+  g_return_if_fail (ADW_IS_ABOUT_DIALOG (self));
+  g_return_if_fail (title != NULL);
+
+  if (!g_set_str (&self->other_apps_title, title))
+    return;
+
+  update_other_apps_title (self);
+
+  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_OTHER_APPS_TITLE]);
+}
+
+/**
+ * adw_about_dialog_add_other_app:
+ * @self: an about dialog
+ * @appid: the application ID
+ * @name: the application name
+ * @summary: the application summary
+ *
+ * Adds another application to @self.
+ *
+ * The application will be displayed at the bottom of the main page, in a
+ * separate section. Each added application will be presented as a row with
+ * @title and @summary, as well as an icon with the name @appid. Clicking the
+ * row will show @appid in the software center app.
+ *
+ * This can be used to link to your other applications if you have multiple.
+ *
+ * Example:
+ *
+ * ```c
+ * adw_about_dialog_add_other_app (ADW_ABOUT_DIALOG (about),
+ *                                 "org.gnome.Boxes",
+ *                                 _("Boxes"),
+ *                                 _("Virtualization made simple"));
+ * ```
+ *
+ * Since: 1.7
+ */
+void
+adw_about_dialog_add_other_app (AdwAboutDialog *self,
+                                const char     *appid,
+                                const char     *name,
+                                const char     *summary)
+{
+  GtkWidget *row, *icon;
+  char *url;
+
+  g_return_if_fail (ADW_IS_ABOUT_DIALOG (self));
+  g_return_if_fail (appid != NULL);
+  g_return_if_fail (name != NULL);
+  g_return_if_fail (summary != NULL);
+
+  url = g_strconcat ("appstream:", appid, NULL);
+
+  row = adw_link_row_new ();
+
+  icon = g_object_new (GTK_TYPE_IMAGE,
+                       "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION,
+                       "icon-name", appid,
+                       NULL);
+  gtk_image_set_pixel_size (GTK_IMAGE (icon), 32);
+  gtk_widget_add_css_class (icon, "lowres-icon");
+  adw_action_row_add_prefix (ADW_ACTION_ROW (row), icon);
+
+  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), name);
+  adw_action_row_set_subtitle (ADW_ACTION_ROW (row), summary);
+  adw_link_row_set_uri (ADW_LINK_ROW (row), url);
+
+  g_signal_connect_swapped (row, "activate-link",
+                            G_CALLBACK (row_activate_link_cb), self);
+
+  adw_preferences_group_add (ADW_PREFERENCES_GROUP (self->other_apps_group), row);
+  gtk_widget_set_visible (self->other_apps_group, TRUE);
+
+  g_free (url);
 }
 
 /**
@@ -3480,3 +3738,4 @@ adw_show_about_dialog_from_appdata (GtkWidget  *parent,
 
   adw_dialog_present (dialog, parent);
 }
+

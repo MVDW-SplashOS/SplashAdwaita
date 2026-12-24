@@ -9,6 +9,7 @@
 #include "config.h"
 #include "adw-toolbar-view.h"
 
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-widget-utils-private.h"
 
 /**
@@ -111,7 +112,7 @@
  *
  * ## Accessibility
  *
- * `AdwToolbarView` uses the `GTK_ACCESSIBLE_ROLE_GROUP` role.
+ * `AdwToolbarView` uses the [enum@Gtk.AccessibleRole.group] role.
  *
  * Since: 1.4
  */
@@ -125,7 +126,7 @@
  * Describes the possible top or bottom bar styles in an [class@ToolbarView]
  * widget.
  *
- * `ADW_TOOLBAR_FLAT` is suitable for simple content, such as
+ * [enum@Adw.ToolbarStyle.flat] is suitable for simple content, such as
  * [class@StatusPage] or [class@PreferencesPage], where the background at the
  * top and bottom parts of the page is uniform. Additionally, windows with
  * sidebars should always use this style.
@@ -139,15 +140,15 @@
  *   <img src="toolbar-view-flat-2.png" alt="toolbar-view-flat-2">
  * </picture>
  *
- * `ADW_TOOLBAR_RAISED` style is suitable for content such as
+ * [enum@Adw.ToolbarStyle.raised] style is suitable for content such as
  * [utility panes](https://developer.gnome.org/hig/patterns/containers/utility-panes.html),
  * where some elements are directly adjacent to the top/bottom bars, or
  * [class@TabView], where each page can have a different background.
  *
- * `ADW_TOOLBAR_RAISED_BORDER` style is similar to `ADW_TOOLBAR_RAISED`, but
- * with the shadow replaced with a more subtle border. It's intended to be used
- * in applications like image viewers, where a shadow over the content might be
- * undesired.
+ * [enum@Adw.ToolbarStyle.raised-border] style is similar to
+ * [enum@Adw.ToolbarStyle.raised], but with the shadow replaced with a more
+ * subtle border. It's intended to be used in applications like image viewers,
+ * where a shadow over the content might be undesired.
  *
  * <picture style="min-width: 33%; display: inline-block;">
  *   <source srcset="toolbar-view-raised-dark.png" media="(prefers-color-scheme: dark)">
@@ -283,9 +284,40 @@ adw_toolbar_view_measure (GtkWidget      *widget,
   gtk_widget_measure (self->bottom_bar, orientation, -1,
                       &bottom_min, &bottom_nat, NULL, NULL);
 
-  if (self->content)
-    gtk_widget_measure (self->content, orientation, for_size,
-                        &content_min, &content_nat, NULL, NULL);
+  if (self->content) {
+    if (for_size < 0 || orientation == GTK_ORIENTATION_VERTICAL ||
+        (self->extend_content_to_top_edge && self->extend_content_to_bottom_edge)) {
+      gtk_widget_measure (self->content, orientation, for_size,
+                          &content_min, &content_nat, NULL, NULL);
+    } else {
+      int top_min_height, bottom_min_height;
+      int top_nat_height, bottom_nat_height;
+      int for_size_min, for_size_nat;
+
+      gtk_widget_measure (self->top_bar, GTK_ORIENTATION_VERTICAL, -1,
+                          &top_min_height, &top_nat_height, NULL, NULL);
+      gtk_widget_measure (self->bottom_bar, GTK_ORIENTATION_VERTICAL, -1,
+                          &bottom_min_height, &bottom_nat_height, NULL, NULL);
+
+      for_size_min = for_size_nat = for_size;
+      if (!self->extend_content_to_top_edge) {
+        for_size_min -= top_min_height;
+        for_size_nat -= top_nat_height;
+      }
+      if (!self->extend_content_to_bottom_edge) {
+        for_size_min -= bottom_min_height;
+        for_size_nat -= bottom_nat_height;
+      }
+
+      gtk_widget_measure (self->content, GTK_ORIENTATION_HORIZONTAL, for_size_min,
+                          &content_min, &content_nat, NULL, NULL);
+      if (for_size_nat != for_size_min) {
+        gtk_widget_measure (self->content, GTK_ORIENTATION_HORIZONTAL, for_size_nat,
+                            NULL, &content_nat, NULL, NULL);
+      }
+    }
+
+  }
 
   if (orientation == GTK_ORIENTATION_HORIZONTAL) {
     if (minimum)
@@ -333,13 +365,13 @@ adw_toolbar_view_size_allocate (GtkWidget *widget,
   int top_height, bottom_height;
   int content_height, content_offset;
 
-  gtk_widget_measure (self->top_bar, GTK_ORIENTATION_VERTICAL, -1,
+  gtk_widget_measure (self->top_bar, GTK_ORIENTATION_VERTICAL, width,
                       &top_min, &top_nat, NULL, NULL);
-  gtk_widget_measure (self->bottom_bar, GTK_ORIENTATION_VERTICAL, -1,
+  gtk_widget_measure (self->bottom_bar, GTK_ORIENTATION_VERTICAL, width,
                       &bottom_min, &bottom_nat, NULL, NULL);
 
   if (self->content)
-    gtk_widget_measure (self->content, GTK_ORIENTATION_VERTICAL, -1,
+    gtk_widget_measure (self->content, GTK_ORIENTATION_VERTICAL, width,
                         &content_min, NULL, NULL, NULL);
 
   if (self->extend_content_to_top_edge)
@@ -509,8 +541,8 @@ adw_toolbar_view_class_init (AdwToolbarViewClass *klass)
    *
    * Appearance of the top bars.
    *
-   * If set to `ADW_TOOLBAR_FLAT`, top bars are flat and scrolling content has a
-   * subtle undershoot shadow when touching them, same as the
+   * If set to [enum@Adw.ToolbarStyle.flat], top bars are flat and scrolling
+   * content has a subtle undershoot shadow when touching them, same as the
    * [`.undershoot-top`](style-classes.html#undershoot-indicators)
    * style class. This works well for simple content, e.g. [class@StatusPage] or
    * [class@PreferencesPage], where the background at the top of the page is
@@ -520,15 +552,15 @@ adw_toolbar_view_class_init (AdwToolbarViewClass *klass)
    * visible. It is also never present if
    * [property@ToolbarView:extend-content-to-top-edge] is set to `TRUE`.
    *
-   * If set to `ADW_TOOLBAR_RAISED`, top bars have an opaque background and a
-   * persistent shadow, this is suitable for content such as
+   * If set to [enum@Adw.ToolbarStyle.raised], top bars have an opaque
+   * background and a persistent shadow, this is suitable for content such as
    * [utility panes](https://developer.gnome.org/hig/patterns/containers/utility-panes.html),
    * where some elements are directly adjacent to the top bars, or
    * [class@TabView], where each page can have a different background.
    *
-   * `ADW_TOOLBAR_RAISED_BORDER` is similar to `ADW_TOOLBAR_RAISED`, but the
-   * shadow is replaced with a more subtle border. This can be useful for
-   * applications like image viewers.
+   * [enum@Adw.ToolbarStyle.raised-border] is similar to
+   * [enum@Adw.ToolbarStyle.raised], but the shadow is replaced with a more
+   * subtle border. This can be useful for applications like image viewers.
    *
    * See also [property@ToolbarView:bottom-bar-style].
    *
@@ -545,8 +577,8 @@ adw_toolbar_view_class_init (AdwToolbarViewClass *klass)
    *
    * Appearance of the bottom bars.
    *
-   * If set to `ADW_TOOLBAR_FLAT`, bottom bars are flat and scrolling content
-   * has a subtle undershoot shadow when touching them, same as the
+   * If set to [enum@Adw.ToolbarStyle.flat], bottom bars are flat and scrolling
+   * content has a subtle undershoot shadow when touching them, same as the
    * [`.undershoot-bottom`](style-classes.html#undershoot-indicators)
    * style class. This works well for simple content, e.g. [class@StatusPage] or
    * [class@PreferencesPage], where the background at the bottom of the page is
@@ -556,15 +588,15 @@ adw_toolbar_view_class_init (AdwToolbarViewClass *klass)
    * visible. It is also never present if
    * [property@ToolbarView:extend-content-to-bottom-edge] is set to `TRUE`.
    *
-   * If set to `ADW_TOOLBAR_RAISED`, bottom bars have an opaque background and a
-   * persistent shadow, this is suitable for content such as
+   * If set to [enum@Adw.ToolbarStyle.raised], bottom bars have an opaque
+   * background and a persistent shadow, this is suitable for content such as
    * [utility panes](https://developer.gnome.org/hig/patterns/containers/utility-panes.html),
    * where some elements are directly adjacent to the bottom bars, or
    * [class@TabView], where each page can have a different background.
    *
-   * `ADW_TOOLBAR_RAISED_BORDER` is similar to `ADW_TOOLBAR_RAISED`, but the
-   * shadow is replaced with a more subtle border. This can be useful for
-   * applications like image viewers.
+   * [enum@Adw.ToolbarStyle.raised-border] is similar to
+   * [enum@Adw.ToolbarStyle.raised], but the shadow is replaced with a more
+   * subtle border. This can be useful for applications like image viewers.
    *
    * See also [property@ToolbarView:top-bar-style].
    *
@@ -738,14 +770,16 @@ adw_toolbar_view_buildable_add_child (GtkBuildable *buildable,
 {
   AdwToolbarView *self = ADW_TOOLBAR_VIEW (buildable);
 
-  if (g_strcmp0 (type, "top") == 0)
+  if (g_strcmp0 (type, "top") == 0) {
     adw_toolbar_view_add_top_bar (self, GTK_WIDGET (child));
-  else if (g_strcmp0 (type, "bottom") == 0)
+  } else if (g_strcmp0 (type, "bottom") == 0) {
     adw_toolbar_view_add_bottom_bar (self, GTK_WIDGET (child));
-  else if (!type && GTK_IS_WIDGET (child))
+  } else if (!type && GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "content");
     adw_toolbar_view_set_content (self, GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -805,11 +839,11 @@ adw_toolbar_view_set_content (AdwToolbarView *self,
   g_return_if_fail (ADW_IS_TOOLBAR_VIEW (self));
   g_return_if_fail (content == NULL || GTK_IS_WIDGET (content));
 
-  if (content)
-    g_return_if_fail (gtk_widget_get_parent (content) == NULL);
-
   if (content == self->content)
     return;
+
+  if (content)
+    g_return_if_fail (gtk_widget_get_parent (content) == NULL);
 
   if (self->content)
     gtk_widget_unparent (self->content);
@@ -937,8 +971,8 @@ adw_toolbar_view_get_top_bar_style (AdwToolbarView *self)
  *
  * Sets appearance of the top bars for @self.
  *
- * If set to `ADW_TOOLBAR_FLAT`, top bars are flat and scrolling content has a
- * subtle undershoot shadow when touching them, same as the
+ * If set to [enum@Adw.ToolbarStyle.flat], top bars are flat and scrolling
+ * content has a subtle undershoot shadow when touching them, same as the
  * [`.undershoot-top`](style-classes.html#undershoot-indicators)
  * style class. This works well for simple content, e.g. [class@StatusPage] or
  * [class@PreferencesPage], where the background at the top of the page is
@@ -948,15 +982,15 @@ adw_toolbar_view_get_top_bar_style (AdwToolbarView *self)
  * visible. It is also never present if
  * [property@ToolbarView:extend-content-to-top-edge] is set to `TRUE`.
  *
- * If set to `ADW_TOOLBAR_RAISED`, top bars have an opaque background and a
- * persistent shadow, this is suitable for content such as
+ * If set to [enum@Adw.ToolbarStyle.raised], top bars have an opaque background
+ * and a persistent shadow, this is suitable for content such as
  * [utility panes](https://developer.gnome.org/hig/patterns/containers/utility-panes.html),
  * where some elements are directly adjacent to the top bars, or
  * [class@TabView], where each page can have a different background.
  *
- * `ADW_TOOLBAR_RAISED_BORDER` is similar to `ADW_TOOLBAR_RAISED`, but the
- * shadow is replaced with a more subtle border. This can be useful for
- * applications like image viewers.
+ * [enum@Adw.ToolbarStyle.raised-border] is similar to
+ * [enum@Adw.ToolbarStyle.raised], but the shadow is replaced with a more subtle
+ * border. This can be useful for applications like image viewers.
  *
  * See also [method@ToolbarView.set_bottom_bar_style].
  *
@@ -1023,8 +1057,8 @@ adw_toolbar_view_get_bottom_bar_style (AdwToolbarView *self)
  *
  * Sets appearance of the bottom bars for @self.
  *
- * If set to `ADW_TOOLBAR_FLAT`, bottom bars are flat and scrolling content has
- * a subtle undershoot shadow when touching them, same as the
+ * If set to [enum@Adw.ToolbarStyle.flat], bottom bars are flat and scrolling
+ * content has a subtle undershoot shadow when touching them, same as the
  * [`.undershoot-bottom`](style-classes.html#undershoot-indicators)
  * style class. This works well for simple content, e.g. [class@StatusPage] or
  * [class@PreferencesPage], where the background at the bottom of the page is
@@ -1034,15 +1068,15 @@ adw_toolbar_view_get_bottom_bar_style (AdwToolbarView *self)
  * visible. It is also never present if
  * [property@ToolbarView:extend-content-to-bottom-edge] is set to `TRUE`.
  *
- * If set to `ADW_TOOLBAR_RAISED`, bottom bars have an opaque background and a
- * persistent shadow, this is suitable for content such as
+ * If set to [enum@Adw.ToolbarStyle.raised], bottom bars have an opaque
+ * background and a persistent shadow, this is suitable for content such as
  * [utility panes](https://developer.gnome.org/hig/patterns/containers/utility-panes.html),
  * where some elements are directly adjacent to the bottom bars, or
  * [class@TabView], where each page can have a different background.
  *
- * `ADW_TOOLBAR_RAISED_BORDER` is similar to `ADW_TOOLBAR_RAISED`, but the
- * shadow is replaced with a more subtle border. This can be useful for
- * applications like image viewers.
+ * [enum@Adw.ToolbarStyle.raised-border] is similar to
+ * [enum@Adw.ToolbarStyle.raised], but the shadow is replaced with a more subtle
+ * border. This can be useful for applications like image viewers.
  *
  * See also [method@ToolbarView.set_top_bar_style].
  *

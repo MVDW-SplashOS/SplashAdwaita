@@ -28,7 +28,7 @@ button {
     @at-root %button_basic_raised, & {
       background-color: $button_color;
 
-      @if $contrast == 'high' {
+      @media (prefers-contrast: more) {
         box-shadow: inset 0 0 0 1px $border_color;
       }
 
@@ -118,7 +118,7 @@ button {
     color: $osd_fg_color;
     background-color: RGB(0 0 0 / 65%);
 
-    @if $contrast == 'high' {
+    @media (prefers-contrast: more) {
       box-shadow: 0 0 0 1px currentColor;
     }
 
@@ -163,19 +163,19 @@ button {
 
     &.keyboard-activating,
     &:active {
-      background-image: image(RGB(0 0 0 / 20%));
+      background-image: image(RGB(0 0 6 / 20%));
     }
 
     &:checked {
-      background-image: image(RGB(0 0 0 / 15%));
+      background-image: image(RGB(0 0 6 / 15%));
 
       &:hover {
-        background-image: image(RGB(0 0 0 / 5%));
+        background-image: image(RGB(0 0 6 / 5%));
       }
 
       &.keyboard-activating,
       &:active {
-        background-image: image(RGB(0 0 0 / 30%));
+        background-image: image(RGB(0 0 6 / 30%));
       }
     }
   }
@@ -238,7 +238,7 @@ button {
 
     box-shadow: none;
 
-    @if $contrast == 'high' {
+    @media (prefers-contrast: more) {
       &:hover,
       &.keyboard-activating,
       &:active,
@@ -369,10 +369,10 @@ button.color {
   padding: 5px;
 
   > colorswatch:only-child {
-    border-radius: 2.5px;
+    border-radius: $button_radius - 4.5px;
 
     > overlay {
-      border-radius: 2px;
+      border-radius: $button_radius - 5px;
     }
 
     &:disabled {
@@ -393,10 +393,22 @@ menubutton {
     > button { @extend %osd_button; }
   }
 
+  &:disabled {
+    filter: Opacity(var(--disabled-opacity));
+  }
+
+  > button:disabled:not(:checked) {
+    filter: none;
+  }
+
   &.circular > button { @extend %circular_button; }
   &.flat > button { @extend %button_basic_flat; }
   &.pill > button { @extend %pill_button; }
   &.destructive-action > button { @extend %destructive_button; }
+
+  &.flat:disabled {
+    filter: none;
+  }
 
   &.suggested-action {
     background-color: var(--accent-bg-color);
@@ -497,7 +509,7 @@ splitbutton {
   &:disabled {
     filter: Opacity(var(--disabled-opacity));
 
-    > button, > menubutton > button {
+    > button, > menubutton, > menubutton > button {
       filter: none;
     }
   }
@@ -521,6 +533,10 @@ splitbutton {
   &.flat {
     > separator {
       background: color-mix(in srgb, currentColor $dimmer_opacity, transparent);
+
+      @media (prefers-contrast: more) {
+        background: color-mix(in srgb, currentColor $dimmer_opacity_hc, transparent);
+      }
     }
 
     &:hover,
@@ -532,7 +548,7 @@ splitbutton {
         background: none;
       }
 
-      @if $contrast == 'high' {
+      @media (prefers-contrast: more) {
         box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor calc(var(--border-opacity) / 3), transparent);
       }
     }
@@ -591,10 +607,14 @@ splitbutton {
       }
     }
 
-    $_separator_color: color-mix(in srgb, currentColor $dimmer_opacity, transparent);
     > menubutton > button {
-      &:dir(ltr) { box-shadow: inset 1px 0 $_separator_color; }
-      &:dir(rtl) { box-shadow: inset -1px 0 $_separator_color; }
+      &:dir(ltr) { box-shadow: inset 1px 0 color-mix(in srgb, currentColor $dimmer_opacity, transparent); }
+      &:dir(rtl) { box-shadow: inset -1px 0 color-mix(in srgb, currentColor $dimmer_opacity, transparent); }
+
+      @media (prefers-contrast: more) {
+        &:dir(ltr) { box-shadow: inset 1px 0 color-mix(in srgb, currentColor $dimmer_opacity_hc, transparent); }
+        &:dir(rtl) { box-shadow: inset -1px 0 color-mix(in srgb, currentColor $dimmer_opacity_hc, transparent); }
+      }
     }
   }
 

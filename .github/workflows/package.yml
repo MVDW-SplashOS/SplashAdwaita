@@ -50,7 +50,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends sassc
           cd src/stylesheet
-          for f in base base-hc defaults-light defaults-dark; do
+          for f in gtk; do
             sassc -a -M -t compact "$f.scss" > /dev/null
           done
 

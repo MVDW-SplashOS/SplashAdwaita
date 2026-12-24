@@ -13,13 +13,15 @@
 #include <math.h>
 
 #include "adw-animation-target.h"
-#include "adw-animation-util.h"
+#include "adw-animation-util-private.h"
 #include "adw-bin.h"
 #include "adw-gizmo-private.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-marshalers.h"
 #include "adw-spring-animation.h"
 #include "adw-swipeable.h"
 #include "adw-swipe-tracker-private.h"
+#include "adw-timed-animation.h"
 #include "adw-widget-utils-private.h"
 
 #define TOP_PADDING_MIN_HEIGHT 720
@@ -27,6 +29,9 @@
 #define TOP_PADDING_TARGET_HEIGHT 1440
 #define TOP_PADDING_TARGET_VALUE 120
 #define CHILD_SWITCH_THRESHOLD 0.15
+#define REVEAL_BOTTOM_BAR_DURATION 250
+#define SPRING_DAMPING 0.8
+#define SPRING_STIFFNESS 400
 
 /**
  * AdwBottomSheet:
@@ -47,6 +52,9 @@
  * [property@BottomSheet:full-width] is set to `FALSE`. In this case,
  * [property@BottomSheet:align] determines where along the bottom edge they are
  * placed.
+ *
+ * Bottom bar can be hidden using the [property@BottomSheet:reveal-bottom-bar]
+ * property.
  *
  * `AdwBottomSheet` can be useful for applications such as music players, that
  * want to have a persistent bottom bar that expands into a bottom sheet when
@@ -128,14 +136,21 @@ struct _AdwBottomSheet
   double progress;
   float align;
   gboolean full_width;
+  gboolean use_fade;
 
   gboolean switch_child;
   gboolean showing_bottom_bar;
+
+  AdwAnimation *reveal_bottom_bar_animation;
+  double reveal_bottom_bar_progress;
+  gboolean reveal_bottom_bar;
 
   gboolean show_drag_handle;
   gboolean modal;
   gboolean can_open;
   gboolean can_close;
+
+  gboolean has_been_open;
 
   AdwSwipeTracker *swipe_tracker;
   gboolean swipe_detected;
@@ -144,6 +159,7 @@ struct _AdwBottomSheet
   int sheet_height;
   int bottom_bar_height;
 
+  gboolean handle_focus;
   GtkWidget *last_content_focus;
   GtkWidget *last_sheet_focus;
 
@@ -177,6 +193,7 @@ enum {
   PROP_CAN_CLOSE,
   PROP_SHEET_HEIGHT,
   PROP_BOTTOM_BAR_HEIGHT,
+  PROP_REVEAL_BOTTOM_BAR,
   LAST_PROP
 };
 
@@ -188,6 +205,22 @@ enum {
 };
 
 static guint signals[SIGNAL_LAST_SIGNAL];
+
+static void
+update_spring_params (AdwBottomSheet *self,
+                      AdwAnimation   *animation)
+{
+  gboolean reduce_motion = adw_get_reduce_motion (GTK_WIDGET (self));
+  AdwSpringParams *params;
+
+  params = adw_spring_params_new (reduce_motion ? 1.0 : SPRING_DAMPING,
+                                  1,
+                                  SPRING_STIFFNESS);
+
+  adw_spring_animation_set_spring_params (ADW_SPRING_ANIMATION (animation), params);
+
+  adw_spring_params_unref (params);
+}
 
 static void
 released_cb (GtkGestureClick *gesture,
@@ -280,6 +313,10 @@ open_animation_cb (double          value,
   self->progress = value;
 
   gtk_widget_set_opacity (self->dimming, CLAMP (value, 0, 1));
+
+  if (self->use_fade)
+    gtk_widget_set_opacity (self->sheet_bin, CLAMP (value, 0, 1));
+
   gtk_widget_queue_allocate (GTK_WIDGET (self));
 
   if (self->switch_child || self->swipe_active) {
@@ -300,13 +337,31 @@ open_animation_done_cb (AdwBottomSheet *self)
 {
   if (self->progress < 0.5) {
     gtk_widget_set_child_visible (self->dimming, FALSE);
-    gtk_widget_set_child_visible (self->sheet_bin, self->bottom_bar != NULL);
+    gtk_widget_set_child_visible (self->sheet_bin,
+                                  self->bottom_bar != NULL &&
+                                  self->reveal_bottom_bar);
 
     if (self->closed_callback)
       self->closed_callback (self, self->user_data);
   }
 
   self->switch_child = FALSE;
+}
+
+static void
+reveal_animation_cb (double          value,
+                     AdwBottomSheet *self)
+{
+  self->reveal_bottom_bar_progress = value;
+
+  gtk_widget_queue_allocate (GTK_WIDGET (self));
+}
+
+static void
+reveal_animation_done_cb (AdwBottomSheet *self)
+{
+  if (!self->reveal_bottom_bar && G_APPROX_VALUE (self->progress, 0, DBL_EPSILON))
+    gtk_widget_set_child_visible (self->sheet_bin, FALSE);
 }
 
 static void
@@ -523,6 +578,7 @@ adw_bottom_sheet_size_allocate (GtkWidget *widget,
   int top_padding;
   int bottom_bar_height;
   float align;
+  double progress;
 
   if (width == 0 && height == 0)
     return;
@@ -552,6 +608,8 @@ adw_bottom_sheet_size_allocate (GtkWidget *widget,
                         &bottom_bar_min_height, &bottom_bar_height, NULL, NULL);
 
     bottom_bar_height = MAX (MIN (bottom_bar_height, height), bottom_bar_min_height);
+
+    bottom_bar_height = round (adw_lerp (0, bottom_bar_height, self->reveal_bottom_bar_progress));
   } else {
     bottom_bar_height = 0;
   }
@@ -563,7 +621,13 @@ adw_bottom_sheet_size_allocate (GtkWidget *widget,
                                             TOP_PADDING_MIN_HEIGHT)));
 
   sheet_height = MAX (MIN (sheet_height, height - top_padding), sheet_min_height);
-  sheet_y = height - round (adw_lerp (bottom_bar_height, sheet_height, self->progress));
+
+  if (self->use_fade)
+    progress = G_APPROX_VALUE (self->progress, 0, DBL_EPSILON) ? 0.0 : 1.0;
+  else
+    progress = self->progress;
+
+  sheet_y = height - round (adw_lerp (bottom_bar_height, sheet_height, progress));
 
   set_heights (self,
                MAX (MIN (sheet_height, height - sheet_y), bottom_bar_height),
@@ -598,11 +662,11 @@ adw_bottom_sheet_dispose (GObject *object)
   g_clear_weak_pointer (&self->last_content_focus);
   g_clear_weak_pointer (&self->last_sheet_focus);
 
+  g_clear_object (&self->swipe_tracker);
   g_clear_pointer (&self->content_bin, gtk_widget_unparent);
   g_clear_pointer (&self->dimming, gtk_widget_unparent);
   g_clear_pointer (&self->sheet_bin, gtk_widget_unparent);
   g_clear_object (&self->open_animation);
-  g_clear_object (&self->swipe_tracker);
   self->content = NULL;
   self->sheet = NULL;
   self->sheet_stack = NULL;
@@ -659,6 +723,9 @@ adw_bottom_sheet_get_property (GObject    *object,
   case PROP_BOTTOM_BAR_HEIGHT:
     g_value_set_int (value, adw_bottom_sheet_get_bottom_bar_height (self));
     break;
+  case PROP_REVEAL_BOTTOM_BAR:
+    g_value_set_boolean (value, adw_bottom_sheet_get_reveal_bottom_bar (self));
+    break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
   }
@@ -702,6 +769,9 @@ adw_bottom_sheet_set_property (GObject      *object,
     break;
   case PROP_CAN_CLOSE:
     adw_bottom_sheet_set_can_close (self, g_value_get_boolean (value));
+    break;
+  case PROP_REVEAL_BOTTOM_BAR:
+    adw_bottom_sheet_set_reveal_bottom_bar (self, g_value_get_boolean (value));
     break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
@@ -761,6 +831,9 @@ adw_bottom_sheet_class_init (AdwBottomSheetClass *klass)
    *
    * Shown when [property@BottomSheet:open] is `FALSE`. When open, morphs into
    * the [property@BottomSheet:sheet].
+   *
+   * Bottom bar can be temporarily hidden using the
+   * [property@BottomSheet:reveal-bottom-bar] property.
    *
    * Since: 1.6
    */
@@ -914,6 +987,23 @@ adw_bottom_sheet_class_init (AdwBottomSheetClass *klass)
                       0, G_MAXINT, 0,
                       G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+  /**
+   * AdwBottomSheet:reveal-bottom-bar:
+   *
+   * Whether to reveal the bottom bar.
+   *
+   * The transition will be animated.
+   *
+   * See [property@BottomSheet:bottom-bar] and
+   * [property@BottomSheet:bottom-bar-height].
+   *
+   * Since: 1.7
+   */
+  props[PROP_REVEAL_BOTTOM_BAR] =
+    g_param_spec_boolean ("reveal-bottom-bar", NULL, NULL,
+                          TRUE,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
   g_object_class_install_properties (object_class, LAST_PROP, props);
 
   /**
@@ -972,6 +1062,8 @@ begin_swipe_cb (AdwSwipeTracker *tracker,
   if (!self->swipe_detected)
     return;
 
+  self->use_fade = FALSE;
+
   adw_animation_pause (self->open_animation);
 
   if (!self->open)
@@ -1001,18 +1093,19 @@ end_swipe_cb (AdwSwipeTracker *tracker,
   if (!self->swipe_active)
     return;
 
-  self->swipe_active = FALSE;
-
   adw_spring_animation_set_initial_velocity (ADW_SPRING_ANIMATION (self->open_animation),
                                              velocity);
 
   if ((to > 0.5) != self->open) {
     adw_bottom_sheet_set_open (self, to > 0.5);
+    self->swipe_active = FALSE;
     return;
   }
 
+  self->swipe_active = FALSE;
   self->switch_child = TRUE;
 
+  update_spring_params (self, self->open_animation);
   adw_spring_animation_set_value_from (ADW_SPRING_ANIMATION (self->open_animation),
                                        self->progress);
   adw_spring_animation_set_value_to (ADW_SPRING_ANIMATION (self->open_animation),
@@ -1036,6 +1129,8 @@ adw_bottom_sheet_init (AdwBottomSheet *self)
   self->can_open = TRUE;
   self->can_close = TRUE;
   self->showing_bottom_bar = TRUE;
+  self->reveal_bottom_bar = TRUE;
+  self->reveal_bottom_bar_progress = 1;
 
   gtk_widget_set_overflow (GTK_WIDGET (self), GTK_OVERFLOW_HIDDEN);
 
@@ -1121,7 +1216,7 @@ adw_bottom_sheet_init (AdwBottomSheet *self)
                            G_CALLBACK (bottom_bar_released_cb), self, 0);
   gtk_widget_add_controller (self->bottom_bar_bin, gesture);
 
-  /* Animation */
+  /* Animations */
 
   target = adw_callback_animation_target_new ((AdwAnimationTargetFunc) open_animation_cb,
                                               self,
@@ -1130,11 +1225,24 @@ adw_bottom_sheet_init (AdwBottomSheet *self)
   self->open_animation = adw_spring_animation_new (GTK_WIDGET (self),
                                                    0,
                                                    1,
-                                                   adw_spring_params_new (0.8, 1, 400),
+                                                   adw_spring_params_new (1, 1, SPRING_STIFFNESS),
                                                    target);
   adw_spring_animation_set_epsilon (ADW_SPRING_ANIMATION (self->open_animation), 0.0001);
   g_signal_connect_swapped (self->open_animation, "done",
                             G_CALLBACK (open_animation_done_cb), self);
+
+  target = adw_callback_animation_target_new ((AdwAnimationTargetFunc) reveal_animation_cb,
+                                              self,
+                                              NULL);
+
+  self->reveal_bottom_bar_animation = adw_timed_animation_new (GTK_WIDGET (self),
+                                                               0, 1,
+                                                               REVEAL_BOTTOM_BAR_DURATION,
+                                                               target);
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (self->reveal_bottom_bar_animation),
+                                  ADW_EASE);
+  g_signal_connect_swapped (self->reveal_bottom_bar_animation, "done",
+                            G_CALLBACK (reveal_animation_done_cb), self);
 
   /* Swipes */
 
@@ -1153,7 +1261,7 @@ adw_bottom_sheet_init (AdwBottomSheet *self)
 
   /* Esc to close */
 
-  shortcut = gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_Escape, 0),
+  shortcut = gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_Escape, GDK_NO_MODIFIER_MASK),
                                gtk_callback_action_new ((GtkShortcutFunc) maybe_close_cb, self, NULL));
 
   shortcut_controller = gtk_shortcut_controller_new ();
@@ -1167,16 +1275,21 @@ adw_bottom_sheet_buildable_add_child (GtkBuildable *buildable,
                                       GObject      *child,
                                       const char   *type)
 {
-  if (!g_strcmp0 (type, "sheet"))
+  if (!g_strcmp0 (type, "sheet")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "sheet", "sheet");
     adw_bottom_sheet_set_sheet (ADW_BOTTOM_SHEET (buildable), GTK_WIDGET (child));
-  else if (!g_strcmp0 (type, "bottom-bar"))
+  } else if (!g_strcmp0 (type, "bottom-bar")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "bottom-bar", "bottom-bar");
     adw_bottom_sheet_set_bottom_bar (ADW_BOTTOM_SHEET (buildable), GTK_WIDGET (child));
-  else if (!g_strcmp0 (type, "content"))
+  } else if (!g_strcmp0 (type, "content")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "content", "content");
     adw_bottom_sheet_set_content (ADW_BOTTOM_SHEET (buildable), GTK_WIDGET (child));
-  else if (!type && GTK_IS_WIDGET (child))
+  } else if (!type && GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "content");
     adw_bottom_sheet_set_content (ADW_BOTTOM_SHEET (buildable), GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -1381,13 +1494,13 @@ adw_bottom_sheet_set_content (AdwBottomSheet *self,
   g_return_if_fail (ADW_IS_BOTTOM_SHEET (self));
   g_return_if_fail (content == NULL || GTK_IS_WIDGET (content));
 
-  if (content)
-    g_return_if_fail (gtk_widget_get_parent (content) == NULL);
-
   if (self->content == content)
     return;
 
   self->content = content;
+
+  if (content)
+    g_return_if_fail (gtk_widget_get_parent (content) == NULL);
 
   adw_bin_set_child (ADW_BIN (self->content_bin), content);
   gtk_widget_set_visible (self->content_bin, content != NULL);
@@ -1431,11 +1544,11 @@ adw_bottom_sheet_set_sheet (AdwBottomSheet *self,
   g_return_if_fail (ADW_IS_BOTTOM_SHEET (self));
   g_return_if_fail (sheet == NULL || GTK_IS_WIDGET (sheet));
 
-  if (sheet)
-    g_return_if_fail (gtk_widget_get_parent (sheet) == NULL);
-
   if (self->sheet == sheet)
     return;
+
+  if (sheet)
+    g_return_if_fail (gtk_widget_get_parent (sheet) == NULL);
 
   if (self->sheet)
     gtk_widget_unparent (self->sheet);
@@ -1476,6 +1589,9 @@ adw_bottom_sheet_get_bottom_bar (AdwBottomSheet *self)
  * Shown when [property@BottomSheet:open] is `FALSE`. When open, morphs into
  * the [property@BottomSheet:sheet].
  *
+ * Bottom bar can be temporarily hidden using the
+ * [property@BottomSheet:reveal-bottom-bar] property.
+ *
  * Since: 1.6
  */
 void
@@ -1485,11 +1601,11 @@ adw_bottom_sheet_set_bottom_bar (AdwBottomSheet *self,
   g_return_if_fail (ADW_IS_BOTTOM_SHEET (self));
   g_return_if_fail (bottom_bar == NULL || GTK_IS_WIDGET (bottom_bar));
 
-  if (bottom_bar)
-    g_return_if_fail (gtk_widget_get_parent (bottom_bar) == NULL);
-
   if (self->bottom_bar == bottom_bar)
     return;
+
+  if (bottom_bar)
+    g_return_if_fail (gtk_widget_get_parent (bottom_bar) == NULL);
 
   self->bottom_bar = bottom_bar;
 
@@ -1504,8 +1620,11 @@ adw_bottom_sheet_set_bottom_bar (AdwBottomSheet *self,
     gtk_widget_remove_css_class (self->sheet_bin, "bottom-bar");
   }
 
-  if (G_APPROX_VALUE (self->progress, 0, DBL_EPSILON))
-    gtk_widget_set_child_visible (self->sheet_bin, self->bottom_bar != NULL);
+  if (G_APPROX_VALUE (self->progress, 0, DBL_EPSILON)) {
+    gtk_widget_set_child_visible (self->sheet_bin,
+                                  self->bottom_bar != NULL &&
+                                  self->reveal_bottom_bar);
+  }
 
   update_swipe_tracker (self);
 
@@ -1550,14 +1669,24 @@ adw_bottom_sheet_set_open (AdwBottomSheet *self,
 
   open = !!open;
 
-  if (self->open == open)
+  if (self->open == open) {
+    if (!self->has_been_open && !open) {
+      if (self->closing_callback)
+        self->closing_callback (self, self->user_data);
+
+      if (self->closed_callback)
+        self->closed_callback (self, self->user_data);
+    }
+
     return;
+  }
 
   self->open = open;
 
   if (open) {
     gtk_widget_set_child_visible (self->dimming, self->modal);
     gtk_widget_set_child_visible (self->sheet_bin, TRUE);
+    self->has_been_open = true;
   }
 
   gtk_widget_set_can_target (self->dimming, open);
@@ -1579,7 +1708,7 @@ adw_bottom_sheet_set_open (AdwBottomSheet *self,
 
   root = gtk_widget_get_root (GTK_WIDGET (self));
 
-  if (gtk_widget_get_mapped (GTK_WIDGET (self))) {
+  if (gtk_widget_get_mapped (GTK_WIDGET (self)) && self->handle_focus) {
     if (root)
       focus = gtk_root_get_focus (root);
 
@@ -1599,7 +1728,7 @@ adw_bottom_sheet_set_open (AdwBottomSheet *self,
   if (self->modal)
     gtk_widget_set_can_focus (self->content_bin, !open);
 
-  if (gtk_widget_get_mapped (GTK_WIDGET (self))) {
+  if (gtk_widget_get_mapped (GTK_WIDGET (self)) && self->handle_focus) {
     if (open) {
       if (self->last_sheet_focus) {
         gtk_widget_grab_focus (self->last_sheet_focus);
@@ -1631,6 +1760,12 @@ adw_bottom_sheet_set_open (AdwBottomSheet *self,
     }
   }
 
+  if (self->swipe_active || self->bottom_bar)
+    self->use_fade = FALSE;
+  else
+    self->use_fade = adw_get_reduce_motion (GTK_WIDGET (self));
+
+  update_spring_params (self, self->open_animation);
   adw_spring_animation_set_value_from (ADW_SPRING_ANIMATION (self->open_animation),
                                        self->progress);
   adw_spring_animation_set_value_to (ADW_SPRING_ANIMATION (self->open_animation),
@@ -1994,6 +2129,82 @@ adw_bottom_sheet_get_bottom_bar_height (AdwBottomSheet *self)
   g_return_val_if_fail (ADW_IS_BOTTOM_SHEET (self), 0);
 
   return self->bottom_bar_height;
+}
+
+/**
+ * adw_bottom_sheet_get_reveal_bottom_bar:
+ * @self: a bottom sheet
+ *
+ * Gets whether the bottom bar is revealed.
+ *
+ * Returns: whether the bottom bar is revealed
+ *
+ * Since: 1.7
+ */
+gboolean
+adw_bottom_sheet_get_reveal_bottom_bar (AdwBottomSheet *self)
+{
+  g_return_val_if_fail (ADW_IS_BOTTOM_SHEET (self), FALSE);
+
+  return self->reveal_bottom_bar;
+}
+
+/**
+ * adw_bottom_sheet_set_reveal_bottom_bar:
+ * @self: a bottom sheet
+ * @reveal: whether to reveal the bottom bar
+ *
+ * Sets whether to reveal the bottom bar.
+ *
+ * The transition will be animated.
+ *
+ * See [property@BottomSheet:bottom-bar] and
+ * [property@BottomSheet:bottom-bar-height].
+ *
+ * Since: 1.7
+ */
+void
+adw_bottom_sheet_set_reveal_bottom_bar (AdwBottomSheet *self,
+                                        gboolean        reveal)
+{
+  g_return_if_fail (ADW_IS_BOTTOM_SHEET (self));
+
+  reveal = !!reveal;
+
+  if (self->reveal_bottom_bar == reveal)
+    return;
+
+  self->reveal_bottom_bar = reveal;
+
+  if (self->bottom_bar) {
+    adw_timed_animation_set_value_from (ADW_TIMED_ANIMATION (self->reveal_bottom_bar_animation),
+                                        self->reveal_bottom_bar_progress);
+    adw_timed_animation_set_value_to (ADW_TIMED_ANIMATION (self->reveal_bottom_bar_animation),
+                                      reveal ? 1 : 0);
+
+    if (reveal)
+      gtk_widget_set_child_visible (self->sheet_bin, TRUE);
+
+    adw_animation_play (self->reveal_bottom_bar_animation);
+  } else {
+    self->reveal_bottom_bar_progress = reveal ? 1 : 0;
+  }
+
+  if (reveal)
+    gtk_widget_remove_css_class (self->sheet_bin, "hidden");
+  else
+    gtk_widget_add_css_class (self->sheet_bin, "hidden");
+
+  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_REVEAL_BOTTOM_BAR]);
+}
+
+void
+adw_bottom_sheet_set_handle_focus (AdwBottomSheet *self,
+                                   gboolean        handle_focus)
+{
+  g_return_if_fail (ADW_IS_BOTTOM_SHEET (self));
+
+  self->handle_focus = !!handle_focus;
 }
 
 void

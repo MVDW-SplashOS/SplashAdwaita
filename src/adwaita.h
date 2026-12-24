@@ -10,12 +10,12 @@
 
 G_BEGIN_DECLS
 
-#if !GTK_CHECK_VERSION(4, 15, 2)
-# error "libadwaita requires gtk4 >= 4.15.2"
+#if !GTK_CHECK_VERSION(4, 23, 1)
+# error "libadwaita requires gtk4 >= 4.23.1"
 #endif
 
-#if !GLIB_CHECK_VERSION(2, 76, 0)
-# error "libadwaita requires glib-2.0 >= 2.76.0"
+#if !GLIB_CHECK_VERSION(2, 84, 0)
+# error "libadwaita requires glib-2.0 >= 2.84.0"
 #endif
 
 #define _ADWAITA_INSIDE
@@ -46,6 +46,7 @@ G_BEGIN_DECLS
 #include "adw-clamp-layout.h"
 #include "adw-clamp-scrollable.h"
 #include "adw-combo-row.h"
+#include "adw-css-class-binding.h"
 #include "adw-dialog.h"
 #include "adw-easing.h"
 #include "adw-entry-row.h"
@@ -55,6 +56,7 @@ G_BEGIN_DECLS
 #include "adw-flap.h"
 #include "adw-fold-threshold-policy.h"
 #include "adw-header-bar.h"
+#include "adw-inline-view-switcher.h"
 #include "adw-layout.h"
 #include "adw-layout-slot.h"
 #include "adw-leaflet.h"
@@ -72,6 +74,13 @@ G_BEGIN_DECLS
 #include "adw-preferences-page.h"
 #include "adw-preferences-row.h"
 #include "adw-preferences-window.h"
+#include "adw-shortcut-label.h"
+#include "adw-shortcuts-dialog.h"
+#include "adw-shortcuts-item.h"
+#include "adw-shortcuts-section.h"
+#include "adw-sidebar.h"
+#include "adw-sidebar-item.h"
+#include "adw-sidebar-section.h"
 #include "adw-spin-row.h"
 #include "adw-spinner.h"
 #include "adw-spinner-paintable.h"
@@ -91,14 +100,18 @@ G_BEGIN_DECLS
 #include "adw-timed-animation.h"
 #include "adw-toast-overlay.h"
 #include "adw-toast.h"
+#include "adw-toggle-group.h"
 #include "adw-toolbar-view.h"
 #include "adw-view-stack.h"
 #include "adw-view-switcher.h"
 #include "adw-view-switcher-bar.h"
+#include "adw-view-switcher-sidebar.h"
 #include "adw-view-switcher-title.h"
 #include "adw-window.h"
 #include "adw-window-title.h"
 #include "adw-workspace-indicator.h"
+#include "adw-wrap-box.h"
+#include "adw-wrap-layout.h"
 
 #undef _ADWAITA_INSIDE
 

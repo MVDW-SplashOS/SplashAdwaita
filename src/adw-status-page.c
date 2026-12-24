@@ -8,6 +8,7 @@
 
 #include "adw-status-page.h"
 
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-spinner-paintable.h"
 #include "adw-widget-utils-private.h"
 
@@ -92,6 +93,17 @@ string_is_not_empty (AdwStatusPage *self,
                      const char    *string)
 {
   return string && string[0];
+}
+
+static gboolean
+adw_status_page_grab_focus (GtkWidget *widget)
+{
+  AdwStatusPage *self = ADW_STATUS_PAGE (widget);
+
+  if (self->user_widget)
+    return gtk_widget_grab_focus (self->user_widget);
+
+  return adw_widget_grab_focus_child (self->scrolled_window);
 }
 
 static void
@@ -199,6 +211,8 @@ adw_status_page_class_init (AdwStatusPageClass *klass)
   object_class->finalize = adw_status_page_finalize;
 
   widget_class->compute_expand = adw_widget_compute_expand;
+  widget_class->focus = adw_widget_focus_child;
+  widget_class->grab_focus = adw_status_page_grab_focus;
 
   /**
    * AdwStatusPage:icon-name:
@@ -287,12 +301,12 @@ adw_status_page_buildable_add_child (GtkBuildable *buildable,
 {
   AdwStatusPage *self = ADW_STATUS_PAGE (buildable);
 
-  if (!self->scrolled_window && GTK_IS_WIDGET (child))
-    gtk_widget_set_parent (GTK_WIDGET (child), GTK_WIDGET (buildable));
-  else if (GTK_IS_WIDGET (child))
+  if (self->scrolled_window && GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "child");
     adw_status_page_set_child (self, GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -454,7 +468,7 @@ adw_status_page_set_title (AdwStatusPage *self,
   if (g_strcmp0 (title, adw_status_page_get_title (self)) == 0)
     return;
 
-  gtk_label_set_label (self->title_label, title);
+  gtk_label_set_label (self->title_label, title ? title : "");
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_TITLE]);
 }
@@ -528,11 +542,11 @@ adw_status_page_set_child (AdwStatusPage *self,
   g_return_if_fail (ADW_IS_STATUS_PAGE (self));
   g_return_if_fail (child == NULL || GTK_IS_WIDGET (child));
 
-  if (child)
-    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
-
   if (child == self->user_widget)
     return;
+
+  if (child)
+    g_return_if_fail (gtk_widget_get_parent (child) == NULL);
 
   if (self->user_widget)
     gtk_box_remove (self->toplevel_box, self->user_widget);

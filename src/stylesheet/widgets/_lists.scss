@@ -9,6 +9,10 @@ list {
   background-clip: padding-box;
   border-color: $border_color;
 
+  &.view:disabled {
+    color: var(--view-fg-color);
+  }
+
   > row {
     padding: 2px;
     background-clip: padding-box;
@@ -25,6 +29,11 @@ list {
   &:not(.horizontal) row.separator,
   &.separators:not(.horizontal) > row:not(.separator) {
     border-bottom: 1px solid $border_color;
+  }
+
+  &:drop(active):focus,
+  &:drop(active) {
+    box-shadow: none;
   }
 }
 
@@ -114,7 +123,7 @@ row {
 row {
   label.subtitle {
     font-size: smaller;
-    @extend .dim-label;
+    @extend .dimmed;
   }
 
   > box.header {
@@ -157,26 +166,6 @@ row {
       &:dir(rtl) { margin-left: 6px; }
     }
   }
-
-  &.property > box.header > box.title > {
-    .title {
-      font-size: smaller;
-      @extend .dim-label;
-    }
-
-    .subtitle {
-      font-size: inherit;
-      opacity: 1;
-    }
-  }
-
-  &.property.monospace {
-    font-family: inherit;
-
-    & > box.header > box.title > .subtitle {
-      font-family: monospace;
-    }
-  }
 }
 
 /******************************
@@ -189,7 +178,7 @@ row.entry {
       opacity: var(--disabled-opacity);
     }
 
-    .dim-label, .subtitle {
+    .dimmed, .dim-label, .subtitle {
       opacity: 1;
     }
   }
@@ -219,6 +208,10 @@ row.entry {
 
       > .indicator {
         opacity: $dimmer_opacity;
+
+        @media (prefers-contrast: more) {
+          opacity: $dimmer_opacity_hc;
+        }
       }
     }
 
@@ -235,9 +228,11 @@ row.entry {
 
   &.monospace {
     font-family: inherit;
+    font-size: inherit;
 
     text {
-      font-family: monospace;
+      font-family: var(--monospace-font-family);
+      font-size: var(--monospace-font-size);
     }
   }
 }
@@ -290,7 +285,7 @@ row.spin {
     &.#{$e_type} {
       color: var(--accent-color);
 
-      .dim-label, .subtitle {
+      .dimmed, .dim-label, .subtitle {
         opacity: 1;
       }
     }
@@ -348,7 +343,11 @@ row.combo {
 %boxed_list_row {
   @include focus-ring($offset: -1px, $transition: $row_transition);
 
-  border-bottom: 1px solid if($contrast == 'high', $border_color, var(--card-shade-color));
+  border-bottom: 1px solid var(--card-shade-color);
+
+  @media (prefers-contrast: more) {
+    border-bottom: 1px solid $border_color;
+  }
 
   &:not(:selected).activatable {
     &:hover {
@@ -388,7 +387,7 @@ row.expander {
   // AdwExpanderRow arrow rotation
 
   image.expander-row-arrow {
-    @extend .dim-label;
+    @extend .dimmed;
 
     transition: -gtk-icon-transform 200ms $ease-out-quad;
     @include margin-start(3px);
@@ -418,13 +417,37 @@ row.expander {
   .osd &:checked image.expander-row-arrow:not(:disabled) {
     color: inherit;
   }
+}
 
-  &.property > box > list > row {
-    @extend .property;
+/*****************
+ * Property rows *
+ *****************/
+
+row.property {
+  &, &.expander > box > list > row.header {
+    > box.header > box.title {
+      > .title {
+        font-size: smaller;
+        @extend .dimmed;
+      }
+
+      > .subtitle {
+        font-size: inherit;
+        opacity: 1;
+      }
+    }
   }
 
-  &.property.monospace > box > list > row > box.header > box.title > .subtitle {
-    font-family: monospace;
+  &.monospace {
+    &, &.expander > box > list > row.header {
+      font-family: inherit;
+      font-size: inherit;
+
+      > box.header > box.title > .subtitle {
+        font-family: var(--monospace-font-family);
+        font-size: var(--monospace-font-size);
+      }
+    }
   }
 }
 
@@ -463,7 +486,7 @@ row.button {
 
       &:active {
         background-color: var(--accent-bg-color);
-        background-image: image(RGB(0 0 0 / 20%));
+        background-image: image(RGB(0 0 6 / 20%));
       }
 
       &.has-open-popup {
@@ -537,8 +560,22 @@ list.boxed-list-separate {
   > row {
     @extend %card;
 
+    &:drop(active):focus,
+    &:drop(active) {
+      box-shadow: 0 0 0 1px RGB(0 0 6 / 3%),
+                  0 1px 3px 1px RGB(0 0 6 / 7%),
+                  0 2px 6px 2px RGB(0 0 6 / 3%),
+                  inset 0 0 0 1px $drop_target_color;
+
+      @media (prefers-contrast: more) {
+        box-shadow: 0 0 0 1px $border_color,
+                    0 1px 3px 1px RGB(0 0 6 / 7%),
+                    0 2px 6px 2px RGB(0 0 6 / 3%),
+                    inset 0 0 0 1px $drop_target_color;
+      }
+    }
+
     &:selected {
-      background-color: var(--card-bg-color);
       background-color: $view_selected_color;
     }
 

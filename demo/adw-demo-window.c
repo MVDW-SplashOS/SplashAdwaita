@@ -1,5 +1,7 @@
 #include "adw-demo-window.h"
 
+#include "adw-demo-sidebar-item.h"
+
 #include "pages/about/adw-demo-page-about.h"
 #include "pages/alerts/adw-demo-page-alerts.h"
 #include "pages/animations/adw-demo-page-animations.h"
@@ -17,67 +19,72 @@
 #include "pages/styles/adw-demo-page-styles.h"
 #include "pages/tab-view/adw-demo-page-tab-view.h"
 #include "pages/toasts/adw-demo-page-toasts.h"
+#include "pages/toggles/adw-demo-page-toggles.h"
 #include "pages/view-switcher/adw-demo-page-view-switcher.h"
 #include "pages/welcome/adw-demo-page-welcome.h"
+#include "pages/wrap-box/adw-demo-page-wrap-box.h"
 
 struct _AdwDemoWindow
 {
   AdwApplicationWindow parent_instance;
 
-  GtkWidget *color_scheme_button;
   AdwNavigationSplitView *split_view;
-  AdwNavigationPage *content_page;
-  GtkStack *stack;
-  AdwDemoPageToasts *toasts_page;
+  AdwSidebar *sidebar;
+  AdwSidebarItem *active_item;
 };
 
 G_DEFINE_FINAL_TYPE (AdwDemoWindow, adw_demo_window, ADW_TYPE_APPLICATION_WINDOW)
 
-static char *
-get_color_scheme_icon_name (gpointer user_data,
-                            gboolean dark)
+static void
+update_content (AdwDemoWindow *self)
 {
-  return g_strdup (dark ? "light-mode-symbolic" : "dark-mode-symbolic");
+  AdwSidebarItem *item = adw_sidebar_get_selected_item (self->sidebar);
+  GType type;
+  GtkWidget *child;
+  const char *title;
+
+  if (self->active_item == item)
+    return;
+
+  self->active_item = item;
+
+  if (!item) {
+    adw_navigation_split_view_set_content (self->split_view,
+                                           adw_navigation_page_new (NULL, ""));
+
+    return;
+  }
+
+  g_assert (ADW_IS_DEMO_SIDEBAR_ITEM (item));
+
+  type = adw_demo_sidebar_item_get_page_type (ADW_DEMO_SIDEBAR_ITEM (item));
+  child = g_object_new (type, NULL);
+  title = adw_sidebar_item_get_title (item);
+
+  adw_navigation_split_view_set_content (self->split_view,
+                                         adw_navigation_page_new (child, title));
 }
 
 static void
-color_scheme_button_clicked_cb (AdwDemoWindow *self)
+search_activated_cb (AdwDemoWindow *self)
 {
-  AdwStyleManager *manager = adw_style_manager_get_default ();
-
-  if (adw_style_manager_get_dark (manager))
-    adw_style_manager_set_color_scheme (manager, ADW_COLOR_SCHEME_FORCE_LIGHT);
-  else
-    adw_style_manager_set_color_scheme (manager, ADW_COLOR_SCHEME_FORCE_DARK);
+  gtk_widget_grab_focus (GTK_WIDGET (self->sidebar));
 }
 
 static void
-notify_system_supports_color_schemes_cb (AdwDemoWindow *self)
+sidebar_activated_cb (AdwDemoWindow *self,
+                      guint          index)
 {
-  AdwStyleManager *manager = adw_style_manager_get_default ();
-  gboolean supports = adw_style_manager_get_system_supports_color_schemes (manager);
-
-  gtk_widget_set_visible (self->color_scheme_button, !supports);
-
-  if (supports)
-    adw_style_manager_set_color_scheme (manager, ADW_COLOR_SCHEME_DEFAULT);
-}
-
-static void
-notify_visible_child_cb (AdwDemoWindow *self)
-{
-  GtkWidget *child = gtk_stack_get_visible_child (self->stack);
-  GtkStackPage *page = gtk_stack_get_page (self->stack, child);
-
-  adw_navigation_page_set_title (self->content_page,
-                                 gtk_stack_page_get_title (page));
+  update_content (self);
   adw_navigation_split_view_set_show_content (self->split_view, TRUE);
 }
 
 static void
-toast_undo_cb (AdwDemoWindow *self)
+adaptive_preview_cb (AdwDemoWindow *self)
 {
-  adw_demo_page_toasts_undo (self->toasts_page);
+  gboolean open = adw_application_window_get_adaptive_preview (ADW_APPLICATION_WINDOW (self));
+
+  adw_application_window_set_adaptive_preview (ADW_APPLICATION_WINDOW (self), !open);
 }
 
 static void
@@ -92,22 +99,18 @@ adw_demo_window_class_init (AdwDemoWindowClass *klass)
 #endif
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Adwaita1/Demo/ui/adw-demo-window.ui");
-  gtk_widget_class_bind_template_child (widget_class, AdwDemoWindow, color_scheme_button);
   gtk_widget_class_bind_template_child (widget_class, AdwDemoWindow, split_view);
-  gtk_widget_class_bind_template_child (widget_class, AdwDemoWindow, content_page);
-  gtk_widget_class_bind_template_child (widget_class, AdwDemoWindow, stack);
-  gtk_widget_class_bind_template_child (widget_class, AdwDemoWindow, toasts_page);
-  gtk_widget_class_bind_template_callback (widget_class, get_color_scheme_icon_name);
-  gtk_widget_class_bind_template_callback (widget_class, color_scheme_button_clicked_cb);
-  gtk_widget_class_bind_template_callback (widget_class, notify_visible_child_cb);
+  gtk_widget_class_bind_template_child (widget_class, AdwDemoWindow, sidebar);
+  gtk_widget_class_bind_template_callback (widget_class, search_activated_cb);
+  gtk_widget_class_bind_template_callback (widget_class, sidebar_activated_cb);
 
-  gtk_widget_class_install_action (widget_class, "toast.undo", NULL, (GtkWidgetActionActivateFunc) toast_undo_cb);
+  gtk_widget_class_install_action (widget_class, "window.adaptive-preview", NULL, (GtkWidgetActionActivateFunc) adaptive_preview_cb);
 }
 
 static void
 adw_demo_window_init (AdwDemoWindow *self)
 {
-  AdwStyleManager *manager = adw_style_manager_get_default ();
+  g_type_ensure (ADW_TYPE_DEMO_SIDEBAR_ITEM);
 
   g_type_ensure (ADW_TYPE_DEMO_PAGE_ABOUT);
   g_type_ensure (ADW_TYPE_DEMO_PAGE_ALERTS);
@@ -126,20 +129,14 @@ adw_demo_window_init (AdwDemoWindow *self)
   g_type_ensure (ADW_TYPE_DEMO_PAGE_STYLES);
   g_type_ensure (ADW_TYPE_DEMO_PAGE_TAB_VIEW);
   g_type_ensure (ADW_TYPE_DEMO_PAGE_TOASTS);
+  g_type_ensure (ADW_TYPE_DEMO_PAGE_TOGGLES);
   g_type_ensure (ADW_TYPE_DEMO_PAGE_VIEW_SWITCHER);
   g_type_ensure (ADW_TYPE_DEMO_PAGE_WELCOME);
+  g_type_ensure (ADW_TYPE_DEMO_PAGE_WRAP_BOX);
 
   gtk_widget_init_template (GTK_WIDGET (self));
 
-  g_signal_connect_object (manager,
-                           "notify::system-supports-color-schemes",
-                           G_CALLBACK (notify_system_supports_color_schemes_cb),
-                           self,
-                           G_CONNECT_SWAPPED);
-
-  notify_system_supports_color_schemes_cb (self);
-
-  notify_visible_child_cb (self);
+  update_content (self);
 }
 
 GtkWindow *

@@ -1653,12 +1653,10 @@ adw_leaflet_measure (GtkWidget      *widget,
 {
   AdwLeaflet *self = ADW_LEAFLET (widget);
   GList *l;
-  int visible_children;
   int child_min, max_min, visible_min, last_visible_min;
   int child_nat, max_nat, sum_nat;
   gboolean same_orientation;
 
-  visible_children = 0;
   child_min = max_min = visible_min = last_visible_min = 0;
   child_nat = max_nat = sum_nat = 0;
   for (l = self->children; l; l = l->next) {
@@ -1666,8 +1664,6 @@ adw_leaflet_measure (GtkWidget      *widget,
 
     if (page->widget == NULL || !gtk_widget_get_visible (page->widget))
       continue;
-
-    visible_children++;
 
     gtk_widget_measure (page->widget, orientation, for_size,
                         &child_min, &child_nat, NULL, NULL);
@@ -2209,9 +2205,9 @@ adw_leaflet_class_init (AdwLeafletClass *klass)
    *
    * Determines when the leaflet will fold.
    *
-   * If set to `ADW_FOLD_THRESHOLD_POLICY_MINIMUM`, it will only fold when the
-   * children cannot fit anymore. With `ADW_FOLD_THRESHOLD_POLICY_NATURAL`, it
-   * will fold as soon as children don't get their natural size.
+   * If set to [enum@Adw.FoldThresholdPolicy.minimum], it will only fold when
+   * the children cannot fit anymore. With [enum@Adw.FoldThresholdPolicy.natural],
+   * it will fold as soon as children don't get their natural size.
    *
    * This can be useful if you have a long ellipsizing label and want to let it
    * ellipsize instead of immediately folding.
@@ -2404,10 +2400,10 @@ adw_leaflet_class_init (AdwLeafletClass *klass)
 
   gtk_widget_class_set_css_name (widget_class, "leaflet");
 
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_Back, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_Back, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) back_forward_shortcut_cb,
                                 "h", ADW_NAVIGATION_DIRECTION_BACK);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_Forward, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_Forward, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) back_forward_shortcut_cb,
                                 "h", ADW_NAVIGATION_DIRECTION_FORWARD);
 
@@ -3122,8 +3118,8 @@ adw_leaflet_get_fold_threshold_policy (AdwLeaflet *self)
  *
  * Sets the fold threshold policy for @self.
  *
- * If set to `ADW_FOLD_THRESHOLD_POLICY_MINIMUM`, it will only fold when the
- * children cannot fit anymore. With `ADW_FOLD_THRESHOLD_POLICY_NATURAL`, it
+ * If set to [enum@Adw.FoldThresholdPolicy.minimum], it will only fold when the
+ * children cannot fit anymore. With [enum@Adw.FoldThresholdPolicy.natural], it
  * will fold as soon as children don't get their natural size.
  *
  * This can be useful if you have a long ellipsizing label and want to let it

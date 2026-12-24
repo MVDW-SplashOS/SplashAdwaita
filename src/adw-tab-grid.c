@@ -119,6 +119,7 @@ struct _AdwTabGrid
   AdwTabOverview *tab_overview;
   AdwTabView *view;
   gboolean inverted;
+  guint view_reset_setup_menu_id;
 
   GtkEventController *view_drop_target;
   GtkGesture *drag_gesture;
@@ -1189,6 +1190,8 @@ animate_reordering (AdwTabGrid *self,
     adw_timed_animation_new (GTK_WIDGET (self), 0, 1,
                              REORDER_ANIMATION_DURATION, target);
 
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (self->reorder_animation), ADW_EASE);
+
   g_signal_connect_swapped (self->reorder_animation, "done",
                             G_CALLBACK (reorder_animation_done_cb), self);
 
@@ -1242,6 +1245,8 @@ animate_reorder_offset (AdwTabGrid *self,
   info->reorder_animation =
     adw_timed_animation_new (GTK_WIDGET (self), start_offset, offset,
                              REORDER_ANIMATION_DURATION, target);
+
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (info->reorder_animation), ADW_EASE);
 
   g_signal_connect_swapped (info->reorder_animation, "done",
                             G_CALLBACK (reorder_offset_animation_done_cb), info);
@@ -1903,6 +1908,8 @@ page_attached_cb (AdwTabGrid *self,
     adw_timed_animation_new (GTK_WIDGET (self), 0, 1,
                              OPEN_ANIMATION_DURATION, target);
 
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (info->appear_animation), ADW_EASE);
+
   g_signal_connect_swapped (info->appear_animation, "done",
                             G_CALLBACK (open_animation_done_cb), info);
 
@@ -1918,10 +1925,19 @@ page_attached_cb (AdwTabGrid *self,
 
   calculate_tab_layout (self);
 
-  if (page == adw_tab_view_get_selected_page (self->view))
+  if (page == adw_tab_view_get_selected_page (self->view)) {
     adw_tab_grid_select_page (self, page);
-  else
-    scroll_to_tab_full (self, info, -1, OPEN_ANIMATION_DURATION, TRUE);
+  } else {
+    int pos = -1;
+
+    if (l && l->next && l->next->data) {
+      TabInfo *next_info = l->next->data;
+
+      pos = next_info->final_y;
+
+      scroll_to_tab_full (self, info, pos, OPEN_ANIMATION_DURATION, TRUE);
+    }
+  }
 }
 
 /* Closing */
@@ -1948,7 +1964,7 @@ close_animation_done_cb (TabInfo *info)
     self->reordered_tab = NULL;
 
   if (self->middle_clicked_tab == info)
-    self->pressed_tab = NULL;
+    self->middle_clicked_tab = NULL;
 
   remove_and_free_tab_info (info);
 
@@ -2019,6 +2035,8 @@ page_detached_cb (AdwTabGrid *self,
   info->appear_animation =
     adw_timed_animation_new (GTK_WIDGET (self), info->appear_progress, 0,
                              CLOSE_ANIMATION_DURATION, target);
+
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (info->appear_animation), ADW_EASE);
 
   g_signal_connect_swapped (info->appear_animation, "done",
                             G_CALLBACK (close_animation_done_cb), info);
@@ -2200,6 +2218,8 @@ insert_placeholder (AdwTabGrid *self,
     adw_timed_animation_new (GTK_WIDGET (self), initial_progress, 1,
                              OPEN_ANIMATION_DURATION, target);
 
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (info->appear_animation), ADW_EASE);
+
   g_signal_connect_swapped (info->appear_animation, "done",
                             G_CALLBACK (open_animation_done_cb), info);
 
@@ -2248,6 +2268,8 @@ replace_placeholder (AdwTabGrid *self,
   info->appear_animation =
     adw_timed_animation_new (GTK_WIDGET (self), initial_progress, 1,
                              OPEN_ANIMATION_DURATION, target);
+
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (info->appear_animation), ADW_EASE);
 
   g_signal_connect_swapped (info->appear_animation, "done",
                             G_CALLBACK (replace_animation_done_cb), info);
@@ -2314,6 +2336,8 @@ remove_placeholder (AdwTabGrid *self)
   info->appear_animation =
     adw_timed_animation_new (GTK_WIDGET (self), info->appear_progress, 0,
                              CLOSE_ANIMATION_DURATION, target);
+
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (info->appear_animation), ADW_EASE);
 
   g_signal_connect_swapped (info->appear_animation, "done",
                             G_CALLBACK (remove_animation_done_cb), info);
@@ -2510,6 +2534,8 @@ create_drag_icon (AdwTabGrid *self,
   icon->resize_animation =
     adw_timed_animation_new (GTK_WIDGET (icon->tab), 0, 1,
                              ICON_RESIZE_ANIMATION_DURATION, target);
+
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (icon->resize_animation), ADW_EASE);
 
   self->drag_icon = icon;
 }
@@ -2792,6 +2818,7 @@ drag_enter_motion_cb (AdwTabGrid              *self,
 static void
 reset_setup_menu_cb (AdwTabGrid *self)
 {
+  self->view_reset_setup_menu_id = 0;
   g_signal_emit_by_name (self->view, "setup-menu", NULL);
 }
 
@@ -2805,7 +2832,9 @@ touch_menu_notify_visible_cb (AdwTabGrid *self)
   get_other_tab_grid (self)->hovering = FALSE;
   update_hover (self);
 
-  g_idle_add_once ((GSourceOnceFunc) reset_setup_menu_cb, self);
+  g_clear_handle_id (&self->view_reset_setup_menu_id, g_source_remove);
+  self->view_reset_setup_menu_id =
+    g_idle_add_once ((GSourceOnceFunc) reset_setup_menu_cb, self);
 }
 
 static void
@@ -2827,11 +2856,7 @@ do_popup (AdwTabGrid *self,
     gtk_widget_set_parent (self->context_menu, GTK_WIDGET (self));
     gtk_popover_set_position (GTK_POPOVER (self->context_menu), GTK_POS_BOTTOM);
     gtk_popover_set_has_arrow (GTK_POPOVER (self->context_menu), FALSE);
-
-    if (gtk_widget_get_direction (GTK_WIDGET (self)) == GTK_TEXT_DIR_RTL)
-      gtk_widget_set_halign (self->context_menu, GTK_ALIGN_END);
-    else
-      gtk_widget_set_halign (self->context_menu, GTK_ALIGN_START);
+    gtk_widget_set_halign (self->context_menu, GTK_ALIGN_START);
 
     g_signal_connect_object (self->context_menu, "notify::visible",
                              G_CALLBACK (touch_menu_notify_visible_cb), self,
@@ -3027,7 +3052,7 @@ adw_tab_grid_size_allocate (GtkWidget *widget,
 
   calculate_tab_layout (self);
 
-  for (l = self->tabs; l; l = l->next) {
+  for (l = self->tabs; l && l->data; l = l->next) {
     TabInfo *info = l->data;
     GskTransform *transform = NULL;
     int x, y, w, h;
@@ -3202,23 +3227,6 @@ adw_tab_grid_unmap (GtkWidget *widget)
 }
 
 static void
-adw_tab_grid_direction_changed (GtkWidget        *widget,
-                                GtkTextDirection  previous_direction)
-{
-  AdwTabGrid *self = ADW_TAB_GRID (widget);
-
-  if (gtk_widget_get_direction (widget) == previous_direction)
-    return;
-
-  if (self->context_menu) {
-    if (gtk_widget_get_direction (GTK_WIDGET (self)) == GTK_TEXT_DIR_RTL)
-      gtk_widget_set_halign (self->context_menu, GTK_ALIGN_END);
-    else
-      gtk_widget_set_halign (self->context_menu, GTK_ALIGN_START);
-  }
-}
-
-static void
 adw_tab_grid_snapshot (GtkWidget   *widget,
                        GtkSnapshot *snapshot)
 {
@@ -3359,7 +3367,6 @@ adw_tab_grid_class_init (AdwTabGridClass *klass)
   widget_class->grab_focus = adw_tab_grid_grab_focus;
   widget_class->unrealize = adw_tab_grid_unrealize;
   widget_class->unmap = adw_tab_grid_unmap;
-  widget_class->direction_changed = adw_tab_grid_direction_changed;
   widget_class->snapshot = adw_tab_grid_snapshot;
 
   props[PROP_PINNED] =
@@ -3447,13 +3454,13 @@ adw_tab_grid_class_init (AdwTabGridClass *klass)
   gtk_widget_class_install_action (widget_class, "menu.popup", NULL, popup_menu_cb);
 
   gtk_widget_class_add_binding_action (widget_class, GDK_KEY_F10, GDK_SHIFT_MASK, "menu.popup", NULL);
-  gtk_widget_class_add_binding_action (widget_class, GDK_KEY_Menu, 0, "menu.popup", NULL);
+  gtk_widget_class_add_binding_action (widget_class, GDK_KEY_Menu, GDK_NO_MODIFIER_MASK, "menu.popup", NULL);
 
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_Return, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_Return, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) activate_tab, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_ISO_Enter, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_ISO_Enter, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) activate_tab, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Enter, 0,
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Enter, GDK_NO_MODIFIER_MASK,
                                 (GtkShortcutFunc) activate_tab, NULL);
 
   add_reorder_bindings (widget_class, GDK_KEY_Left,  GTK_DIR_LEFT);
@@ -3521,6 +3528,8 @@ adw_tab_grid_init (AdwTabGrid *self)
     adw_timed_animation_new (GTK_WIDGET (self), 0, 1,
                              RESIZE_ANIMATION_DURATION, target);
 
+  adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (self->resize_animation), ADW_EASE);
+
   g_signal_connect_swapped (self->resize_animation, "done",
                             G_CALLBACK (resize_animation_done_cb), self);
 
@@ -3560,6 +3569,7 @@ adw_tab_grid_set_view (AdwTabGrid *self,
     g_signal_handlers_disconnect_by_func (self->view, page_attached_cb, self);
     g_signal_handlers_disconnect_by_func (self->view, page_detached_cb, self);
     g_signal_handlers_disconnect_by_func (self->view, page_reordered_cb, self);
+    g_clear_handle_id (&self->view_reset_setup_menu_id, g_source_remove);
 
     if (!self->pinned) {
       gtk_widget_remove_controller (GTK_WIDGET (self->view), self->view_drop_target);

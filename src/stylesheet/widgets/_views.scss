@@ -4,7 +4,7 @@
   background-color: var(--view-bg-color);
 
   &:disabled {
-    color: color-mix(in srgb, currentColor 5%, transparent);
+    color: color-mix(in srgb, var(--view-fg-color) var(--disabled-opacity), transparent);
     background-color: color-mix(in srgb, var(--window-bg-color) 60%, var(--view-bg-color));
   }
 
@@ -23,17 +23,15 @@ textview {
   > text {
     @extend %view;
 
-    background-color: transparent;
+    &, &:disabled {
+      background-color: transparent;
+    }
   }
 
   &.inline {
-    background-color: transparent;
-
-    // GtkSourceView has its own color schemes, so we want to keep text color
-    &:not(.sourceview) {
-      &, > text {
-        color: inherit;
-      }
+    &, &:disabled, > text {
+      background-color: transparent;
+      color: inherit;
     }
   }
 
@@ -61,12 +59,13 @@ gridview > child {
   &:selected {
     background-color: $view_selected_color;
 
-    @if $contrast == 'high' {
+    @media (prefers-contrast: more) {
       box-shadow: inset 0 0 0 1px $border_color;
     }
   }
 }
 
+flowbox > flowboxchild,
 gridview > child.activatable {
   &:hover { background-color: $view_hover_color; }
 
@@ -78,10 +77,15 @@ gridview > child.activatable {
     &:active { background-color: $view_selected_active_color; }
   }
 
-  @if $contrast == 'high' {
+  @media (prefers-contrast: more) {
     &:hover, &:active {
       box-shadow: inset 0 0 0 1px $border_color;
     }
   }
 }
 
+flowbox, gridview {
+  &.view:disabled {
+    color: var(--view-fg-color);
+  }
+}

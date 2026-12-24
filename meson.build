@@ -1,7 +1,7 @@
 project('libadwaita', 'c',
-          version: '1.6.2',
+          version: '1.10.0',
           license: 'LGPL-2.1-or-later',
-    meson_version: '>= 0.59.0',
+    meson_version: '>= 0.63.0',
   default_options: [ 'warning_level=1', 'buildtype=debugoptimized', 'c_std=gnu11' ],
 )
 
@@ -29,9 +29,38 @@ package_api_name = '@0@-@1@'.format(meson.project_name(), apiversion)
 # to 0. When bumping the second version, set the third one to zero.
 #
 # A lot easier than libtool, right?
-libversion = '0.6.2'
+libversion = '0.10.0'
 # The so major version of the library
 soversion = 0
+
+glib_min_version = '>= 2.89.3'
+gtk_min_version = '>= 4.23.1'
+
+glib_dep = dependency('glib-2.0', version: glib_min_version)
+gio_dep = dependency('gio-2.0', version: glib_min_version)
+gtk_dep = dependency('gtk4', version: gtk_min_version)
+fribidi_dep = dependency('fribidi')
+ministream_dep = dependency('ministream', default_options: [
+  'introspection=disabled',
+  'as-compare=disabled',
+  'tests=false',
+  'install-profile=vendored-no-excludelibs',
+  'default_library=static'
+])
+
+target_system = host_machine.system()
+if target_system == 'darwin'
+  appleframework_modules = [
+    'AppKit',
+    'Foundation',
+  ]
+  appleframeworks_dep = dependency('appleframeworks', modules: appleframework_modules)
+elif target_system == 'windows'
+  gtk_win32_dep = dependency('gtk4-win32', version: gtk_min_version)
+endif
+
+gi_scanner = find_program('g-ir-scanner', required: get_option('introspection'))
+introspection = gi_scanner.found()
 
 add_project_arguments([
   '-DHAVE_CONFIG_H',
@@ -45,8 +74,6 @@ cc = meson.get_compiler('c')
 
 global_c_args = []
 test_c_args = []
-
-target_system = target_machine.system()
 
 has_winrt = target_system == 'windows' \
   and cc.check_header('roapi.h') \
@@ -135,9 +162,6 @@ else
   vapidir    = get_option('datadir') / 'vala' / 'vapi'
 endif
 
-introspection_feature = get_option('introspection')
-introspection = introspection_feature.enabled() or introspection_feature.auto()
-
 gnome = import('gnome')
 
 subdir('data')
@@ -157,14 +181,14 @@ configure_file(
   configuration: run_data)
 
 if not meson.is_subproject()
-    meson.add_dist_script('build-aux'/ 'meson'/ 'dist-data.py')
+  meson.add_dist_script('build-aux'/ 'meson'/ 'dist-data.py')
 endif
 
 summary(
   {
     'Tests': get_option('tests'),
     'Examples': get_option('examples'),
-    'Documentation': get_option('gtk_doc'),
+    'Documentation': get_option('documentation'),
     'Introspection': introspection,
     'Vapi': get_option('vapi'),
   }, section: 'Options')

@@ -242,6 +242,19 @@ update_selected (AdwTab *self)
 }
 
 static void
+update_has_popup (AdwTab *self)
+{
+  if (adw_tab_view_get_menu_model (self->view)) {
+    gtk_accessible_update_property (GTK_ACCESSIBLE (self),
+                                    GTK_ACCESSIBLE_PROPERTY_HAS_POPUP, TRUE,
+                                    -1);
+  } else {
+    gtk_accessible_reset_property (GTK_ACCESSIBLE (self),
+                                   GTK_ACCESSIBLE_PROPERTY_HAS_POPUP);
+  }
+}
+
+static void
 close_idle_cb (AdwTab *self)
 {
   adw_tab_view_close_page (self->view, self->page);
@@ -642,6 +655,12 @@ adw_tab_constructed (GObject *object)
   g_signal_connect_object (self->view, "notify::default-icon",
                            G_CALLBACK (update_icons), self,
                            G_CONNECT_SWAPPED);
+
+  g_signal_connect_object (self->view, "notify::menu-model",
+                           G_CALLBACK (update_has_popup), self,
+                           G_CONNECT_SWAPPED);
+
+  update_has_popup (self);
 }
 
 static void
@@ -812,11 +831,11 @@ adw_tab_class_init (AdwTabClass *klass)
   gtk_widget_class_bind_template_callback (widget_class, extra_drag_motion_cb);
   gtk_widget_class_bind_template_callback (widget_class, extra_drag_notify_value_cb);
 
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_space,     0, (GtkShortcutFunc) activate_cb, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Space,  0, (GtkShortcutFunc) activate_cb, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_Return,    0, (GtkShortcutFunc) activate_cb, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_ISO_Enter, 0, (GtkShortcutFunc) activate_cb, NULL);
-  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Enter,  0, (GtkShortcutFunc) activate_cb, NULL);
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_space,     GDK_NO_MODIFIER_MASK, (GtkShortcutFunc) activate_cb, NULL);
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Space,  GDK_NO_MODIFIER_MASK, (GtkShortcutFunc) activate_cb, NULL);
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_Return,    GDK_NO_MODIFIER_MASK, (GtkShortcutFunc) activate_cb, NULL);
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_ISO_Enter, GDK_NO_MODIFIER_MASK, (GtkShortcutFunc) activate_cb, NULL);
+  gtk_widget_class_add_binding (widget_class, GDK_KEY_KP_Enter,  GDK_NO_MODIFIER_MASK, (GtkShortcutFunc) activate_cb, NULL);
 
   gtk_widget_class_set_css_name (widget_class, "tab");
   gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_TAB);
@@ -840,7 +859,7 @@ adw_tab_init (AdwTab *self)
                              CLOSE_BTN_ANIMATION_DURATION, target);
 
   adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (self->close_btn_animation),
-                                  ADW_EASE_IN_OUT_CUBIC);
+                                  ADW_EASE_IN_OUT);
 
   target = adw_callback_animation_target_new ((AdwAnimationTargetFunc)
                                               attention_indicator_animation_value_cb,
@@ -850,7 +869,7 @@ adw_tab_init (AdwTab *self)
                              ATTENTION_INDICATOR_ANIMATION_DURATION, target);
 
   adw_timed_animation_set_easing (ADW_TIMED_ANIMATION (self->needs_attention_animation),
-                                  ADW_EASE_IN_OUT_CUBIC);
+                                  ADW_EASE_IN_OUT);
 }
 
 AdwTab *

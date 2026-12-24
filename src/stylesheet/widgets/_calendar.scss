@@ -3,7 +3,11 @@ calendar {
   background-clip: padding-box;
   border: none;
   border-radius: $button_radius;
-  font-feature-settings: "tnum";
+  font-variant-numeric: tabular-nums;
+
+  &.view:disabled {
+    color: var(--view-fg-color);
+  }
 
   > header {
     > button {

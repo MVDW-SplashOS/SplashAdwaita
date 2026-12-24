@@ -5,10 +5,10 @@ $focus_transition: outline-color 200ms $ease-out-quad,
                    outline-offset 200ms $ease-out-quad;
 $button_transition: background 200ms $ease-out-quad,
                     box-shadow 200ms $ease-out-quad;
-// SplashOS: rounder, like the login screen's tiles (18px) and pills
+// SplashOS: rounder cards, like the login screen's tiles (18px)
 $button_radius: 9px;
 $card_radius: $button_radius + 9;
-$menu_radius: 6px;
+$menu_radius: 9px;
 $menu_margin: 6px; //margin around menuitems & sidebar items
 $menu_padding: 12px; //inner menuitem padding
 $popover_radius: $button_radius + 9;
@@ -16,6 +16,11 @@ $dialog_radius: $button_radius + 9;
 
 :root {
   --window-radius: #{$button_radius + 6};
+
+  -gtk-icon-palette: success var(--success-color),
+                     warning var(--warning-color),
+                     error   var(--error-color),
+                     accent  var(--accent-color);
 }
 
 .background {
@@ -33,10 +38,11 @@ dnd {
 
 .large-icons {
   -gtk-icon-size: 32px;
+  -gtk-icon-weight: 134;
 }
 
 %osd,
-.osd:not(progressbar):not(button):not(menubutton):not(splitbutton) {
+.osd:not(progressbar):not(button):not(menubutton):not(splitbutton):not(inline-view-switcher) {
   --accent-bg-color: RGB(255 255 255 / 75%);
   --accent-fg-color: RGB(0 0 0 / 75%);
   --scrollbar-outline-color: RGB(0 0 0 / 50%);
@@ -72,7 +78,6 @@ selection {
   caret-color: $drop_target_color;
 }
 
-.navigation-sidebar,
 placessidebar,
 stackswitcher,
 expander-widget {
@@ -84,19 +89,19 @@ expander-widget {
 
 /* Outline for low res icons */
 .lowres-icon {
-    -gtk-icon-shadow: 0 -1px RGB(0 0 0 / 5%),
-      1px 0 RGB(0 0 0 / 10%),
-      0 1px RGB(0 0 0 / 30%),
-      -1px 0 RGB(0 0 0 / 10%);
+    -gtk-icon-shadow: 0 -1px RGB(0 0 6 / 5%),
+      1px 0 RGB(0 0 6 / 10%),
+      0 1px RGB(0 0 6 / 30%),
+      -1px 0 RGB(0 0 6 / 10%);
 }
 
 /* Drop shadow for large icons */
 .icon-dropshadow {
-  -gtk-icon-shadow: 0 1px 12px RGB(0 0 0 / 5%),
-      0 -1px RGB(0 0 0 / 5%),
-      1px 0 RGB(0 0 0 / 10%),
-      0 1px RGB(0 0 0 / 30%),
-      -1px 0 RGB(0 0 0 / 10%);
+  -gtk-icon-shadow: 0 1px 12px RGB(0 0 6 / 5%),
+      0 -1px RGB(0 0 6 / 5%),
+      1px 0 RGB(0 0 6 / 10%),
+      0 1px RGB(0 0 6 / 30%),
+      -1px 0 RGB(0 0 6 / 10%);
 }
 
 @keyframes needs_attention {

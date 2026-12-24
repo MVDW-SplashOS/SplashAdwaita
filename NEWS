@@ -1,51 +1,823 @@
+==============
+Version 1.10.0
+==============
+
+- AdwAnimation
+  - Fix AdwCallbackAnimationTarget annotations
+- AdwActionRow
+  - Ensure :use-markup property is set in constructed()
+- AdwStatusPage
+  - Stop using :last-child in styles
+- AdwSidebar/AdwViewSwitcherSidbar
+  - Document how to display suffix at the bottom
+- AdwTabBar/AdwTabGrid
+  - Clear a dangling idle callback in dispose
+- Build
+  - Fix release builds requiring sassc
+  - Depend on glib 2.89.3
+- Stylesheet
+  - Support .flat and .raised for GtkDropDown
+- Update icons from devkit
+- Translation updates
+  - Basque
+  - Bosnian
+  - Brazilian Portuguese
+  - Bulgarian
+  - Catalan
+  - Chinese (China)
+  - Danish
+  - Dutch
+  - Finnish
+  - French
+  - Galician
+  - Hebrew
+  - Hungarian
+  - Korean
+  - Lithuanian
+  - Persian
+  - Polish
+  - Serbian
+  - Spanish
+  - Swedish
+  - Uighur
+
+===================
+Version 1.10.beta.1
+===================
+
+- Build
+  - Ministream-related fixes
+- AdwAboutDialog
+  - Fix a bug with deselecting text in the legal section
+  - Animate showing/hiding the title on the main page
+- AdwActionRow
+  - Don't emit signals in dispose
+- AdwPreferencesRow
+  - Warn when placed
+- AdwSidebarItem
+  - Add :prefix
+- AdwSidebarSection
+  - Add :suffix
+- AdwTabOverview
+  - Make sure we don't round corners in adaptive preview
+- AdwWindow/AdwApplicationWindow
+  - Fix false minimum size warnings in adaptive preview
+- Update internal icons
+- Docs
+  - Use more detailed placeholder comments in examples
+- Translation updates
+  - Chinese (China)
+  - Czech
+  - Georgian
+  - Kazakh
+  - Norwegian Bokmål
+  - Occitan
+  - Ukrainian
+
+==================
+Version 1.10.alpha.1
+==================
+
+Include ministream sources into release tarballs.
+
+- Translation updates
+  - Turkish
+
+==================
+Version 1.10.alpha
+==================
+
+- Add translation comments across the project
+- Add AdwCssClassBinding
+- Deprecate AdwEnumListModel; switch everything to GtkEnumList
+- Build
+  - Require GTK 4.23.1
+  - Depend on ministream instead of appstream
+  - Make it possible to build on Android
+  - Include prebuilt styles again
+  - Resolve locale directory at runtime on Windows
+- Adaptive preview
+  - Try to contain window styles within the preview
+  - Collapse the sidebar on small sizes
+  - Fix casing in a message
+  - Don't make device model names and Phosh names translatable
+- AdwAboutDialog
+  - Add :other-apps-title
+- AdwAboutDialog and AdwAboutWindow
+  - Speed up adding legal sections
+  - Speed up adding credit sections
+- AdwAlertDialog
+  - Fix a crash when chaining up in response()
+  - Fix the Since annotation on get_prefer_wide_layout()
+- AdwApplication
+  - Speed up initial style loading
+- AdwBreakpointBin
+  - Fix initial focus
+- AdwButtonRow
+  - Fix availability annotation
+- AdwClampScrollable
+  - Implement GtkScrollable.get_border()
+- AdwEntryRow
+  - Fix clicking edit icon
+  - Reduce the number of notify::opacity emissions on children
+- AdwNavigationView
+  - Fix swipe direction
+- AdwOverlaySplitView
+  - Add a unique style class to the overlay sidebar
+- AdwShortcutLabel
+  - Use a more natural modifier ordering
+  - Improve key labels on macOS
+- AdwSidebar
+  - Add :prefix and :suffix
+  - Set tab behavior to 'item'
+  - Fix adding multiple sections at once
+  - Fix a crash when removing multiple items at once
+- AdwSpinnerPaintable
+  - Support icon weight
+- AdwStyleManager
+  - Implement Android settings backend
+  - Use default timeout when talking to the settings portal
+  - Fix gtk-application-prefer-dark-theme warnings with newer GTK
+  - Speed up initial loading
+- AdwSwipeTracker
+  - Ignore mostly orthogonal touchpad scrolls
+- AdwTabView
+  - Fix a deprecation
+- AdwViewSwitcherSidebar
+  - Add :prefix and :suffix
+  - Fix a leak
+- Demo
+  - Adjust shortcuts on macOS
+- Examples
+  - Fix a build error
+- Stylesheet
+  - Reduce icon weight for large icons
+  - Improve popover shadow
+  - Fix svg asset rendering with newer GTK
+  - Adapt to GtkSpinner changes in newer GTK
+  - Fix bottom padding with .navigation-sidebar
+  - Fix a copypaste error
+- Update internal icons
+- Various cleanups
+- Translation updates
+  - Belarusian
+  - Chinese (Taiwan)
+  - Cornish
+  - Czech
+  - Dutch
+  - Filipino
+  - Kabyle
+  - Norwegian Bokmål
+  - Persian
+  - Polish
+  - Romanian
+  - Russian
+  - Serbian
+  - Slovak
+  - Slovenian
+
 =============
-Version 1.6.2
+Version 1.9.0
 =============
 
+- Fix build with certain GLib configurations
+- Adaptive preview
+  - Disable window controls by default
+- AdwSidebar
+  - Fix grab_focus()
+  - Add a screenshot to :mode docs
+- AdwViewSwitcherSidebar
+  - Add a screenshot to :mode docs
+- Translation updates
+  - British English
+  - Danish
+  - Polish
+  - Portuguese
+
+==============
+Version 1.9.rc
+==============
+
+- Replace null strings with "" in non-nullable string setters
+- Update internal icons
+  - Bundle all used icons not in GTK
+  - Rename avatar-default-symbolic to avoid name clashes
+- AdwAboutDialog
+  - Fix a broken doc link
+- AdwAlertDialog
+  - Fix prefer-wide-layout behavior and docs
+- AdwBreakpointBin
+  - Queue resize when changing breakpoint on startup
+- AdwSidebar
+  - Focus the selected row on focus instead of first row
+- Demo
+  - Bundle all used icons not in GTK or libadwaita
+- Docs
+  - Mention overlay sidebars on the adaptive layouts page
+  - Bundle all used icons not in GTK or libadwaita
+  - Disable icon theme for screenshots
+- Stylesheet
+  - Explicitly set icon palette
+- Translation updates
+  - Basque
+  - Bulgarian
+  - Catalan
+  - Chinese (China)
+  - Czech
+  - Finnish
+  - French
+  - Galician
+  - Greek
+  - Hungarian
+  - Italian
+  - Japanese
+  - Korean
+  - Lithuanian
+  - Spanish
+  - Swedish
+
+================
+Version 1.9.beta
+================
+
+- Print deprecations with GTK_DEBUG=builder
+- AdwAboutDialog
+  - Allow creating dialogs from appstream data using properties
+- AdwBreakpointBin
+  - Fix breakpoints being added in the opposite order
 - AdwDialog
-  - Fix accessible role critical when using window-backed dialogs
+  - Fix initial focus in bottom sheet mode
+- AdwSidebar
+  - Fix a critical with empty sections in page mode
+- AdwWrapBox
+  - Fix ADW_JUSTIFY_SPREAD
+- Demo
+  - Make desktop file visible for normal installs
+- Translation updates
+  - Brazilian Portuguese
+  - Georgian
+  - Hebrew
+  - Indonesian
+  - Kazakh
+  - Occitan
+  - Romanian
+  - Uighur
+  - Ukrainian
+
+=================
+Version 1.9.alpha
+=================
+
+- Add AdwNoneAnimationTarget
+- Add AdwSidebar
+- Add AdwViewSwitcherSidebar
+- Consistently do null checks for non-nullable strings
+- Adaptive preview
+  - Fix a leak when taking screenshots
+  - Tint the device bezel to match the other styles
+- AdwAboutDialog/Window
+  - Add a context menu to link rows
+  - Fix an accessibility warning
+- AdwActionRow
+  - Fix subtitle comparison
+- AdwAlert/MessageDialog
+  - Fix extra padding with hidden extra child
+  - Port to GPtrArray
+- AdwApplication
+  - Deprecate style-dark.css, style-hc.css and style-hc-dark.css
+- AdwWindow/AdwApplicationWindow
+  - Add :item-type and :n-items to :dialogs
+- AdwBottomSheet
+  - Use crossfade animations when possible for reduced motion
+- AdwBreakpointBin
+  - Port to GPtrArray
+- AdwComboRow
+  - Improve accessibility
+  - Update selection when the expression changes
+- AdwDialog
+  - Use crossfade animations when possible for reduced motion
+- AdwEntryRow
+  - Fix title ellipsizing too late
+  - Activate the row action when pressing enter
+- AdwEnumListModel
+  - Add :item-type and :n-items
 - AdwHeaderBar
-  - Fix a typo in docs
-- AdwMessageDialog
-  - Fix a typo in adw_message_dialog_response() deprecation message
-- AdwStyleManager
-  - Fix initial color scheme value on Windows
+  - Fix title buttons on macOS
+  - Report back button context menu to screen reader
+- AdwInlineViewSwitcher
+  - Limit badges to 999+ to match AdwViewSwitcher
+  - Make badges accessible
+- AdwMultiLayoutView
+  - Port to GPtrArray
+- AdwNavigationView
+  - Use crossfade animations when possible for reduced motion
+  - Fix a build warning on some platforms
+  - Fix a crash
+  - Make :navigation-stack more robust
+  - Add :item-type and :n-items :navigation-stack
+- AdwPreferencesDialog
+  - Allow to go from the first search result to header bar by pressing up
+  - Implement search activation
+- AdwPreferencesGroup
+  - Fix title and description getters
+  - Fix accessible label
+- AdwPreferencesPage
+  - Fix description getter
+  - Warn when trying to add incompatible children
+  - Fix a typo in the add_child() critical
+- AdwShortcutLabel
+  - Make accessible
+  - Flip arrows for RTL
+  - Add focused styles
+- AdwShortcutsDialog
+  - Allow to go from the first search result to header bar by pressing up
+  - Implement search activation
+  - Fix removing sections when the model changes
+  - Fix an accessibility warning
+- AdwShortcutsSection
+  - Add :item-type and :n-items
+- AdwStatusPage
+  - Implement focus() and grab_focus()
+- AdwTabBar/AdwTabOverview
+  - Improve drag-n-drop docs
+  - Fix ::extra-drag-drop annotations
+  - Fix context menu alignment on RTL
+  - Report context menu to screen reader
+- AdwTabOverview
+  - Use crossfade animation for reduced motion
+  - Implement search activation
+- AdwTabView
+  - Implement GtkSectionModel for :pages
+  - Add :item-type and :n-items to :pages
+- AdwToggleGroup
+  - Add a missing tooltip test
+  - Add AdwToggle:description
+  - Add :item-type and :n-items to :toggles
+- AdwViewStack
+  - Add section API to AdwViewStackPage, expose sections via :pages
+  - Add :item-type and :n-items to :pages
+  - Fix accessible labels with underlines
+  - Port to GPtrArray
+- AdwViewSwitcher
+  - Make badges accessible
+- Build
+  - Fix gen-public-types.py encoding
+  - Depend on GTK 4.21.1 and GLib 2.84.0
+- Demo
+  - Port to AdwSidebar, reorganize the sidebar and add icons
+  - Drop the color scheme toggle
+  - Add page search
+  - Improve the view switcher demo
+  - Increase default window size
+  - Update metainfo
+- Docs
+  - Replace deprecated GApplication flag
+  - Mention sidebars on the adaptive layouts page
+  - Consistently link enum values and constants
+  - Fix shortcuts screenshots in widget gallery in dark mode
+  - Fix banner-suggested screenshot
+  - Improve wrap box screenshots
+- Stylesheet
+  - Support prefers-reduced-motion media query
+  - Merge regular and high contrast styles via media queries
 - Translation updates
   - Dutch
+  - Greek
+  - Japanese
+  - Kabyle
+  - Norwegian Nynorsk
+  - Occitan
+  - Portuguese
+  - Russian
   - Serbian
+  - Serbian (Latin)
+  - Slovenian
+  - Turkish
+  - Uighur
+  - Uzbek (Latin)
 
 =============
-Version 1.6.1
+Version 1.8.0
 =============
 
-- Fix meson syntax in readme
+- AdwSpinner
+  - Switch to progressbar accessible role
+- AdwSwipeTracker
+  - Fix memory leak
+- Demo
+  - Fix 2 memory leaks
+- Docs
+  - Typo fixes
+- Translation updates
+  - Basque
+  - British English
+  - Catalan
+  - Chinese (China)
+  - Czech
+  - Danish
+  - Spanish
+  - Esperanto
+  - Finnish
+  - Galician
+  - Georgian
+  - Hungarian
+  - Korean
+  - Lithuanian
+  - Swedish
+  - Turkish
+  - Ukrainian
+
+==============
+Version 1.8.rc
+==============
+
+- Add copy-func and free-func annotations to boxed types
+- AdwAlertDialog/AdwMessageDialog:
+  - Clarify behavior around :default-response
+- AdwApplication
+  - Enable support for CSS media queries in the autoloaded styles
+- AdwShortcutLabel
+  - Fix RTL layout
+- AdwShortcutsDialog
+  - Fix 2 memory leaks
+- AdwToastOverlay
+  - Fix disappear animation not playing on dismiss_all()
+  - Make the action button in toasts insensitive after a click
+- AdwWrapLayout
+  - Fx allocation of a single child in RTL languages or with align > 0
+- Build
+  - Require GTK 4.19.4
+- Docs
+  - Fix AdwShortcutLabel and AdwShortcutsDialog screenshots in dark
+  - Fix close button style on screenshots
+- Stylesheet
+  - Update GtkShortcutLabel style to match AdwShortcutLabel
+  - Switch to media queries instead of separate CSS variants
+- Translation updates
+  - Brazilian Portuguese
+  - Galician
+  - Interlingua
+  - Japanese
+  - Persian
+  - Polish
+  - Russian
+
+================
+Version 1.8.beta
+================
+
+- AdwAlertDialog/AdwMessageDialog
+  - Emit ::response when cancelled after calling choose()
+- AdwDialog
+  - Fix widget activation in window-backed dialogs
+  - Fix set_focus() in window-backed dialogs
+- AdwLayoutSlot
+  - Error out if ID is not set
+- AdwNavigationView
+ - Defer swipe start to ::begin-swipe
+- AdwShortcutLabel
+  - Differentiate keypad keys better (same as in GtkShortcutLabel)
+- AdwShortcutsDialog
+  - Show navigation pills for large dialogs
+  - Set a title
+  - Focus search bar with Ctrl+F
+  - Fix action-name fetching when presented as a window
+  - Fix search row activation
+  - Fix markup handling
+- AdwTabBar
+  - Fix focusing start/end action widgets
+- AdwTabOverview
+  - Make button hitboxes larger
+- AdwWrapBox
+  - Add remove_all()
+- AdwWrapLayout
+  - Fix a memory leak
+- Build
+  - Evaluate dependencies early
+- Demo
+  - Switch to AdwShortcutLabel
+- Stylesheet
+  - Add .document style class using the document font
+  - Increase line height for .body and .caption
+  - Add hover/active styles to GtkFlowBox children
+  - Stop shipping symbolic PNG assets
+  - Fix .devel striping with new GTK
+  - Adapt window controls styles to GTK styles
+- Various fixes
+- Translation updates
+  - Belarusian
+  - Hebrew
+  - Romanian
+  - Slovenian
+
+=================
+Version 1.8.alpha
+=================
+
+- Add AdwShortcutsDialog
+- Add AdwShortcutLabel
+- Fix a crash with empty window layouts
+- Avoid needlessly resassigning CSS classes for dynamic shadows
+- AdwAboutDialog/AdwAboutWindow
+  - Fix a leak
+  - Fix mnemonics
+  - Clarify :translator-credits docs
+- AdwAlertDialog/AdwMessageDialog
+  - Fix a warning with long headings
+- AdwApplication
+  - Automatically set up app.shortcuts action if shortcuts-dialog.ui is present
+- AdwAvatar
+  - Fix custom image size with GTK 4.19.2
+- AdwBreakpointBin
+  - Preserve focus when switching breakpoints
+- AdwCarousel
+  - Support keyboard navigation
+  - Fix a critical when disposing it after scrolling with mouse wheel
+- AdwExpanderRow
+  - Fix grab_focus() behavior
+- AdwHeaderBar
+  - Add support for native window controls in macOS
+- AdwNavigationView
+  - fix :visible-page-tag notifications
+- AdwPreferencesGroup
+  - Add bind_model()
+  - Add get_row()
+  - Allow rows that aren't AdwPreferencesRow
+- AdwPreferencesPage
+  - Add insert()
+  - Add get_group()
+- AdwStyleManager
+  - Fix font name docs
+  - Fix loading font names when debug variables are set
+  - Move yellow/green boundary for accent color
+  - Support high contrast on macOS
+- AdwTabOverview
+  - Update window radius
+- AdwToastOverlay
+  - Fix a critical when showing a toast while hiding it
+  - Fix accessible role in documentation
+- Adaptive preview
+  - Add context to shell and device preset translatable strings
+  - Change screenshot tooltip
+- Build
+  - Don't install internal static library
+  - Fix build with older gobject-introspection versions
+- Demo
+  - Add a shortcut for opening preferences
+- Docs
+  - Fix window radius value
+  - Fix missing AdwCarouselIndicatorLines image
+- Inspector
+  - Disable markup on window rows
+- Stylesheet
+  - Adjust GtkWindowControls styles for GTK 4.18.4 changes
+  - Optimize window and dialog shadows
+  - Fix disabled styles for various .view widgets
+  - Fix list DND styles
+  - Fix .property for expander rows
+- Tests
+  - Fix a leak
+- Translation updates
+  - Belarusian
+  - Brazilian Portuguese
+  - British English
+  - Catalan
+  - Friulian
+  - German
+  - Hebrew
+  - Hungarian
+  - Indonesian
+  - Japanese
+  - Latvian
+  - Portuguese
+  - Romanian
+  - Russian
+  - Slovenian
+  - Ukrainian
+
+=============
+Version 1.7.0
+=============
+
+- Build
+  - Specify --doc-format for GIR data
+- AdwDialog
+  - Fix :current-breakpoint notifications
+- AdwPreferencesDialog/Window
+  - Exclude hidden pages from search too
+  - Fix the search filter expression
+- Translation updates
+  - Belarusian
+  - Catalan
+  - Danish
+  - Filipino
+  - French
+  - Hungarian
+  - Nepali
+  - Norwegian Bokmål
+  - Spanish
+  - Swedish
+
+==============
+Version 1.7.rc
+==============
+
+- Fix build failures on win32
+- Bump minimum GTK and GLib versions
+- Adaptive preview
+  - Fix screenshotting GtkGraphicsOffload
+  - Add a missing translators comment
 - AdwAboutDialog/Window
+  - Use system monospace font for `<code>` in release notes
+- AdwDialog
+  - Fix parent window shortcuts propagating into dialogs
+- AdwPreferencesDialog
+  - Hide pages with visible=false
+- AdwStyleManager
+  - Document how to handle font names
+- Stylesheet
+  - Fix popovers in non-composited environments
+  - Fix GtkPaned drag area
+- Translation updates
+  - Basque
+  - Brazilian Portuguese
+  - Bulgarian
+  - Catalan
+  - Chinese (China)
+  - Czech
+  - Finnish
+  - Galician
+  - Georgian
+  - Hebrew
+  - Indonesian
+  - Korean
+  - Lithuanian
+  - Norwegian Bokmål
+  - Occitan
+  - Persian
+  - Polish
+  - Portuguese
+  - Turkish
+  - Ukrainian
+
+================
+Version 1.7.beta
+================
+
+- AdwApplicationWindow, AdwWindow
+  - Add a public property for toggling adaptive preview
+  - Open adaptive preview with Ctrl+Shift+M
+- AdwBreakpoint
+  - Fix to_string() with locales using comma as decimal separator
+- AdwComboRow
+  - Fix very short strings not being displayed
+- AdwDialog
+  - Fix ::closed emission with window-backed dialogs
+  - Fix a focus-related crash
+- AdwOverlaySplitView, AdwFlap
+  - Remove an unreachable check
+- AdwPreferencesDialog
+  - Document navigation.pop action
+- AdwTabBox, AdwTabGrid
+  - Fix scrolling to newly appearing tabs
+  - Fix a copy-paste error
+- AdwToast
+  - Use a lighter opaque style
+- Adaptive Preview
+  - Add an outline around the device
+  - Round bezel sizes
+  - Fix bezels with locales using comma as decimal separator
+  - Prevent secondary sidebar style leak into the previewed app
+- Demo
+  - Allow opening adaptive preview from menu
+  - Inherit page background color when duplicating tabs
+- Docs
+  - Switch to Adwaita Sans/Mono 11pt for doc screenshots
+- Inspector
+  - Provide a list of windows instead of a single button for adaptive preview
+- Stylesheet
+  - Add --document-font-family/size and --monospace-font-family/size
+  - Use --monospace-font-family/size for .monospace
+  - Fix disabled style for raised/suggested/destructive menubuttons in toolbars
+  - Drop GtkSourceView support for textview.inline as it didn't work anyway
+- Translation updates
+  - Italian
+  - Russian
+  - Slovenian
+  - Turkish
+
+=================
+Version 1.7.alpha
+=================
+
+- Add AdwToggleGroup and AdwInlineViewSwitcher
+- Add AdwWrapBox and AdwWrapLayout
+- Add adaptive preview in inspector
+- Use EASE easing for timed animations instead of EASE_OUT_CUBIC
+- Don't warn when setting child in bin-like widgets to itself
+- Fix meson syntax in readme
+- Add doc guidelines to HACKING
+- Build
+  - Drop pre-built docs and styles
+  - Rename -Dgtk_doc to -Ddocumentation, deprecate the old option
+- AdwAboutDialog
+  - Add Other Apps section
   - Fix natural width
+- AdwAboutWindow
+  - Fix natural width
+- AdwActionRow
+  - Set accessible role to presentation for the icon
 - AdwAlertDialog
   - Fix a crash when setting content-width/height before present()
+- AdwAvatar
+  - Set accessible role and label
+- AdwBanner
+  - Start-align the title earlier
+  - Tone down visuals
+  - Add :style to allow to make button suggested
 - AdwBottomSheet
+  - Add :reveal-bottom-bar
   - Fix natural height
   - Fix criticals in dispose in some cases
 - AdwBreakpointBin
   - Fix natural size
+- AdwButtonRow
+  - Set accessible role to presentation for icons
 - AdwClamp
   - Fix get/set_unit() version
+- AdwClampLayout
+  - Fix layout with multiple children
+  - Fix height-for-width measuring
+- AdwComboRow
+  - Fix a property noficiation
+- AdwDialog
+  - Fix accessible role critical when using window-backed dialogs
+  - Handle close() before and right after present()
+  - Don't crash when chaining up in vfuncs
+- AdwEasing
+  - Add EASE, EASE_IN, EASE_OUT and EASE_IN_OUT
 - AdwExpanderRow
   - Make suffix spacing match action rows and entry rows
+- AdwHeaderBar
+  - Ignore split views outside sheets
+- AdwLengthUnit
+  - Fix pt and sp unit values when gtk-xft-dpi = -1
+- AdwMessageDialog
+  - Fix a typo in adw_message_dialog_response() deprecation message
+- AdwNavigationSplitView
+  - Support :sidebar-position
+  - Stop reporting baseline
+- AdwNavigationView
+  - Addw :h/vhomogeneous
+  - Add :visible-page-tag
+  - Don't crash when chaining up in vfuncs
+- AdwOverlaySplitView
+  - Don't allow focusing hidden sidebar
+- AdwPreferencesPage
+  - Add :banner
+- AdwStyleManager
+  - Fix initial color scheme value on Windows
 - AdwTabBar
-  - Don't select tabs when clicking close or indicator buttons
   - Only handle middle clicks started and ended on the same tab
+  - Don't select tabs when clicking close or indicator buttons
 - AdwTabOverview
+  - Darken background color
   - Only handle middle clicks started and ended on the same thumbnail
+- AdwToastOverlay
+  - Add dismiss_all()
+  - Add tooltip to the dismiss button
+- AdwToolbarView
+  - Fix height-for-width measurements
 - AdwViewSwitcher
   - Have a minimum height outside header bars
+  - Always focus active toggle when entering focus
+- AdwViewStack
+  - Add an optional crossfade transition
+  - Rework adjusting child allocation
+- AdwWindow, AdwApplicationWindow
+  - Fix allocating children
 - Docs
   - Indicate and explain out of gamut colors on CSS variables page
   - Update deprecated meson syntax
-  - Typo fixes
   - Link clamp/layout/scrollable docs between each other
+  - Force GTK_FONT_RENDERING_MANUAL for screenshots
+  - Typo fixes
+- Stylesheet
+  - Increase border radii of various widgets
+  - Tint gray colors to make them colder
+  - Add hover and active transition to switch, check, radio and slider
+  - Increase scrollbar padding to match the new window radius
+  - Add .dimmed and deprecate .dim-label
+  - Make preferences group .labels style more specific
 - Translation updates
-  - Latvian
+  - Belarusian
+  - Catalan
+  - Chinese (China)
+  - Dutch
+  - Hebrew
+  - Russian
+  - Serbian
+  - Slovenian
   - Thai
 
 =============

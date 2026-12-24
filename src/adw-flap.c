@@ -12,6 +12,7 @@
 
 #include "adw-animation-util.h"
 #include "adw-gizmo-private.h"
+#include "adw-gtkbuilder-utils-private.h"
 #include "adw-shadow-helper-private.h"
 #include "adw-spring-animation.h"
 #include "adw-swipeable.h"
@@ -1310,8 +1311,8 @@ adw_flap_class_init (AdwFlapClass *klass)
    *
    * The flap position.
    *
-   * If it's set to `GTK_PACK_START`, the flap is displayed before the content,
-   * if `GTK_PACK_END`, it's displayed after the content.
+   * If it's set to [enum@Gtk.PackType.start], the flap is displayed before the
+   * content, if [enum@Gtk.PackType.end], it's displayed after the content.
    *
    * Deprecated: 1.4: See [the migration guide](migrating-to-breakpoints.html#replace-adwflap)
    */
@@ -1385,8 +1386,8 @@ adw_flap_class_init (AdwFlapClass *klass)
    *
    * Determines when the flap will fold.
    *
-   * If set to `ADW_FOLD_THRESHOLD_POLICY_MINIMUM`, flap will only fold when
-   * the children cannot fit anymore. With `ADW_FOLD_THRESHOLD_POLICY_NATURAL`,
+   * If set to [enum@Adw.FoldThresholdPolicy.minimum], flap will only fold when
+   * the children cannot fit anymore. With [enum@Adw.FoldThresholdPolicy.natural],
    * it will fold as soon as children don't get their natural size.
    *
    * This can be useful if you have a long ellipsizing label and want to let it
@@ -1449,7 +1450,7 @@ adw_flap_class_init (AdwFlapClass *klass)
    * the type of animation used for reveal and fold transitions.
    *
    * [property@Flap:flap] is transparent by default, which means the content
-   * will be seen through it with `ADW_FLAP_TRANSITION_TYPE_OVER` transitions;
+   * will be seen through it with [enum@Adw.FlapTransitionType.over] transitions;
    * add the [`.background`](style-classes.html#background) style class to it if
    * this is unwanted.
    *
@@ -1572,7 +1573,7 @@ adw_flap_init (AdwFlap *self)
   g_signal_connect_object (gesture, "released", G_CALLBACK (released_cb), self, 0);
   gtk_widget_add_controller (self->shield, gesture);
 
-  shortcut = gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_Escape, 0),
+  shortcut = gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_Escape, GDK_NO_MODIFIER_MASK),
                                gtk_callback_action_new ((GtkShortcutFunc) flap_close_cb, NULL, NULL));
 
   self->shortcut_controller = gtk_shortcut_controller_new ();
@@ -1612,16 +1613,21 @@ adw_flap_add_child (GtkBuildable *buildable,
                     GObject      *child,
                     const char   *type)
 {
-  if (!g_strcmp0 (type, "content"))
+  if (!g_strcmp0 (type, "content")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "content", "content");
     adw_flap_set_content (ADW_FLAP (buildable), GTK_WIDGET (child));
-  else if (!g_strcmp0 (type, "flap"))
+  } else if (!g_strcmp0 (type, "flap")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "flap", "flap");
     adw_flap_set_flap (ADW_FLAP (buildable), GTK_WIDGET (child));
-  else if (!g_strcmp0 (type, "separator"))
+  } else if (!g_strcmp0 (type, "separator")) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, "separator", "separator");
     adw_flap_set_separator (ADW_FLAP (buildable), GTK_WIDGET (child));
-  else if (!type && GTK_IS_WIDGET (child))
+  } else if (!type && GTK_IS_WIDGET (child)) {
+    gtk_buildable_child_deprecation_warning (buildable, builder, NULL, "content");
     adw_flap_set_content (ADW_FLAP (buildable), GTK_WIDGET (child));
-  else
+  } else {
     parent_buildable_iface->add_child (buildable, builder, child, type);
+  }
 }
 
 static void
@@ -1663,9 +1669,6 @@ adw_flap_get_snap_points (AdwSwipeable *swipeable,
   gboolean can_open = self->reveal_progress > 0 || self->swipe_to_open || self->swipe_active;
   gboolean can_close = self->reveal_progress < 1 || self->swipe_to_close || self->swipe_active;
   double *points;
-
-  if (!can_open && !can_close)
-    return NULL;
 
   if (can_open && can_close) {
     points = g_new0 (double, 2);
@@ -1839,11 +1842,11 @@ adw_flap_set_content (AdwFlap   *self,
   g_return_if_fail (ADW_IS_FLAP (self));
   g_return_if_fail (content == NULL || GTK_IS_WIDGET (content));
 
-  if (content)
-    g_return_if_fail (gtk_widget_get_parent (content) == NULL);
-
   if (self->content.widget == content)
     return;
+
+  if (content)
+    g_return_if_fail (gtk_widget_get_parent (content) == NULL);
 
   if (self->content.widget)
     remove_child (self, &self->content);
@@ -1894,11 +1897,11 @@ adw_flap_set_flap (AdwFlap   *self,
   g_return_if_fail (ADW_IS_FLAP (self));
   g_return_if_fail (flap == NULL || GTK_IS_WIDGET (flap));
 
-  if (flap)
-    g_return_if_fail (gtk_widget_get_parent (flap) == NULL);
-
   if (self->flap.widget == flap)
     return;
+
+  if (flap)
+    g_return_if_fail (gtk_widget_get_parent (flap) == NULL);
 
   if (self->flap.widget)
     remove_child (self, &self->flap);
@@ -1952,11 +1955,11 @@ adw_flap_set_separator (AdwFlap   *self,
   g_return_if_fail (ADW_IS_FLAP (self));
   g_return_if_fail (separator == NULL || GTK_IS_WIDGET (separator));
 
-  if (separator)
-    g_return_if_fail (gtk_widget_get_parent (separator) == NULL);
-
   if (self->separator.widget == separator)
     return;
+
+  if (separator)
+    g_return_if_fail (gtk_widget_get_parent (separator) == NULL);
 
   if (self->separator.widget)
     remove_child (self, &self->separator);
@@ -1996,8 +1999,8 @@ adw_flap_get_flap_position (AdwFlap *self)
  *
  * Sets the flap position for @self.
  *
- * If it's set to `GTK_PACK_START`, the flap is displayed before the content,
- * if `GTK_PACK_END`, it's displayed after the content.
+ * If it's set to [enum@Gtk.PackType.start], the flap is displayed before the
+ * content, if [enum@Gtk.PackType.end], it's displayed after the content.
  *
  * Deprecated: 1.4: See [the migration guide](migrating-to-breakpoints.html#replace-adwflap)
  */
@@ -2210,9 +2213,9 @@ adw_flap_get_fold_threshold_policy (AdwFlap *self)
  *
  * Sets the fold threshold policy for @self.
  *
- * If set to `ADW_FOLD_THRESHOLD_POLICY_MINIMUM`, flap will only fold when the
- * children cannot fit anymore. With `ADW_FOLD_THRESHOLD_POLICY_NATURAL`, it
- * will fold as soon as children don't get their natural size.
+ * If set to [enum@Adw.FoldThresholdPolicy.minimum], flap will only fold when
+ * the children cannot fit anymore. With [enum@Adw.FoldThresholdPolicy.natural],
+ * it will fold as soon as children don't get their natural size.
  *
  * This can be useful if you have a long ellipsizing label and want to let it
  * ellipsize instead of immediately folding.
@@ -2370,9 +2373,9 @@ adw_flap_get_transition_type (AdwFlap *self)
  * Sets the type of animation used for reveal and fold transitions in @self.
  *
  * [property@Flap:flap] is transparent by default, which means the content will
- * be seen through it with `ADW_FLAP_TRANSITION_TYPE_OVER` transitions; add the
- * [`.background`](style-classes.html#background) style class to it if this is
- * unwanted.
+ * be seen through it with [enum@Adw.FlapTransitionType.over] transitions; add
+ * the [`.background`](style-classes.html#background) style class to it if this
+ * is unwanted.
  *
  * Deprecated: 1.4: See [the migration guide](migrating-to-breakpoints.html#replace-adwflap)
  */

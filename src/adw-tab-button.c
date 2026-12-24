@@ -45,7 +45,7 @@
  *
  * # Accessibility
  *
- * `AdwTabButton` uses the `GTK_ACCESSIBLE_ROLE_BUTTON` role.
+ * `AdwTabButton` uses the [enum@Gtk.AccessibleRole.button] role.
  *
  * Since: 1.3
  */
@@ -258,7 +258,7 @@ adw_tab_button_class_init (AdwTabButtonClass *klass)
   props[PROP_VIEW] =
     g_param_spec_object ("view", NULL, NULL,
                          ADW_TYPE_TAB_VIEW,
-                         G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY);
+                         G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
   g_object_class_install_properties (object_class, LAST_PROP, props);
 
